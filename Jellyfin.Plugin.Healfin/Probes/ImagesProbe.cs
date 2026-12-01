@@ -88,8 +88,10 @@ public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, Tim
                 continue;
             }
 
-            // Lost images are counted in absolute numbers: a new library without images yet is not a loss.
-            var gone = Math.Max(0, b.WithImage - cur.WithImage);
+            // Lost images are counted in absolute numbers: a new library without images yet is not a loss. Deleted items
+            // take their images with them: that is not a loss either (measured at step 9), so their drop is taken off.
+            // ponytail: counts, not item sets; a wipe hidden by as many deletions of image-less items goes unseen.
+            var gone = Math.Max(0, b.WithImage - cur.WithImage - Math.Max(0, b.Items - cur.Items));
             var points = Coverage(b) - Coverage(cur);
             lost += gone;
             failed |= gone >= config.ImagesFailLost || (gone > 0 && points >= config.ImagesFailPoints);

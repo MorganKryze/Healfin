@@ -84,6 +84,14 @@ public sealed class ImagesTests : IDisposable
     }
 
     [Fact]
+    public void DeletedItemsTakingTheirImages_AreNotALoss_ButAWipeAmongDeletionsIs()
+    {
+        AtPlateau(Movies(10, 10));
+        Assert.Equal(Verdict.Ok, AtPlateau(Movies(8, 8)).Status);   // two films deleted with their images
+        Assert.Equal(Verdict.Fail, AtPlateau(Movies(7, 5)).Status);  // one more deleted, two images wiped
+    }
+
+    [Fact]
     public void ADeclaredImageMissingOnDisk_Warns() =>
         Assert.Equal(Verdict.Warn, AtPlateau(Movies(4, 4, missing: 1)).Status);
 
