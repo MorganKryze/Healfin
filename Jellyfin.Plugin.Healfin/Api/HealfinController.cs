@@ -22,6 +22,7 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
         var (status, probes) = runner.Snapshot();
         return new Summary(
             status.Wire(),
+            Summary.ReasonOf(status, probes),
             new PluginInfo("Healfin", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0.0.0.0"),
             new ServerInfo(host.ApplicationVersionString, runner.StableSince),
             runner.Now,
@@ -59,6 +60,14 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     }
 
 #if DEBUG
+    /// <summary>Debug builds only: stop (or resume) the scheduled runs, to prove that results turn stale (test 4.6-3).</summary>
+    [HttpPost("Debug/Pause")]
+    public IActionResult Pause([FromQuery] bool paused)
+    {
+        runner.Paused = paused;
+        return NoContent();
+    }
+
     /// <summary>
     /// Debug builds only: force a failure case (missing, schema, error, cancel; none clears) on a probe, or, for busy,
     /// make one of its sources fail (?source=tasks|sessions|media|refresh queue|database|none).

@@ -209,6 +209,17 @@ public sealed class RunnerTests : IDisposable
         Assert.Equal("NO-GO", runner.View("p")!.Data!["restartReady"]);
     }
 
+    [Fact]
+    public async Task AHeavyResult_StaysFreshTwoDays_WhateverItsCurrentCadence()
+    {
+        var runner = Runner(new FakeProbe("h", _ => Ok, heavy: true));
+        await runner.RunNowAsync("h", default);
+        _time.Advance(TimeSpan.FromHours(47));
+        Assert.False(runner.View("h")!.Stale);
+        _time.Advance(TimeSpan.FromHours(2));
+        Assert.True(runner.View("h")!.Stale);
+    }
+
     private sealed class FakeProbe(string id, Func<CancellationToken, ProbeResult> run, bool heavy = false, TimeSpan? maxDuration = null) : IProbe
     {
         public IReadOnlyDictionary<string, object>? Unmeasured { get; init; }

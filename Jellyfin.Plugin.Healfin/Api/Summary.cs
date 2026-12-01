@@ -31,7 +31,22 @@ public sealed record ProbeView(
 /// <summary>Body of GET /Healfin/Summary. Always carries <c>status</c> and the full probe list, so an empty page never reads as healthy.</summary>
 public sealed record Summary(
     [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("reason")] string Reason,
     [property: JsonPropertyName("plugin")] PluginInfo Plugin,
     [property: JsonPropertyName("server")] ServerInfo Server,
     [property: JsonPropertyName("generatedAt")] DateTimeOffset GeneratedAt,
-    [property: JsonPropertyName("probes")] IReadOnlyList<ProbeView> Probes);
+    [property: JsonPropertyName("probes")] IReadOnlyList<ProbeView> Probes)
+{
+    /// <summary>
+    /// Every probe that is not ok, worst first, with its reason (what an alert should say): a dead probe must not hide
+    /// behind a warning that ranks above it.
+    /// </summary>
+    public static string ReasonOf(Verdict status, IReadOnlyList<ProbeView> probes)
+    {
+        var active = probes.Count(p => p.Verdict != Verdict.Off);
+        var notOk = probes.Where(p => p.Verdict is not (Verdict.Ok or Verdict.Off)).OrderByDescending(p => p.Verdict.Rank());
+        return status == Verdict.Ok
+            ? $"{active} probe(s) ok"
+            : active == 0 ? "no active probe" : string.Join("; ", notOk.Select(p => $"{p.Id}: {p.Reason}"));
+    }
+}

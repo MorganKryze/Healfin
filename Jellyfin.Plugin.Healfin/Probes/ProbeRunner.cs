@@ -150,7 +150,11 @@ public sealed class ProbeRunner : BackgroundService
             }
 
             // ponytail: a heavy probe that finds the server busy retries in 5 min, whatever its cadence.
+#if DEBUG
+            var outcome = Paused ? RunOutcome.Ran : await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
+#else
             var outcome = await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
+#endif
             var next = outcome == RunOutcome.NotIdle ? TimeSpan.FromMinutes(5) : slot.Probe.Cadence;
             await Task.Delay(next, _time, stoppingToken).ConfigureAwait(false);
         }
@@ -301,6 +305,9 @@ public sealed class ProbeRunner : BackgroundService
     }
 
 #if DEBUG
+    /// <summary>Debug builds only: scheduled runs are skipped while set (test 4.6-3).</summary>
+    internal volatile bool Paused;
+
     private readonly ConcurrentDictionary<string, string> _faults = new();
 
     private static readonly string[] FaultModes = ["missing", "schema", "error", "cancel", "none"];
@@ -389,8 +396,9 @@ public sealed class ProbeRunner : BackgroundService
                 return new ProbeView(Probe.Id, Verdict.Unknown, DisabledReason, at, false, true) { Data = unmeasured };
             }
 
-            // A result older than two cadences means the probe no longer runs: it must not keep the page green.
-            var stale = now - at > 2 * Probe.Cadence;
+            // A result past its age means the probe no longer runs: it must not keep the page green. Not the cadence
+            // itself: a heavy probe re-measures every 5 min while settling, yet only runs in the night window.
+            var stale = now - at > Probe.StaleAfter;
             return stale
                 ? new ProbeView(Probe.Id, Verdict.Unknown, $"stale: {Last.Reason}", at, true, false) { Data = unmeasured }
                 : new ProbeView(Probe.Id, Last.Status, Last.Reason, at, false, false) { Data = Last.Data?.ToDictionary() ?? unmeasured };

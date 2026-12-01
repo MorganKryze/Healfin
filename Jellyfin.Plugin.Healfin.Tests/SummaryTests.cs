@@ -12,10 +12,11 @@ public class SummaryTests
     {
         var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
         var probe = new ProbeView("busy", Verdict.Warn, "alive", now, false, false) { Data = new() { ["restartReady"] = "NO-GO" } };
-        var json = JsonSerializer.Serialize(new Summary("warn", new PluginInfo("Healfin", "0.1.0.0"), new ServerInfo("12.4.0", now), now, [probe]));
+        var json = JsonSerializer.Serialize(new Summary("warn", Summary.ReasonOf(Verdict.Warn, [probe]), new PluginInfo("Healfin", "0.1.0.0"), new ServerInfo("12.4.0", now), now, [probe]));
         var root = JsonDocument.Parse(json).RootElement;
 
         Assert.Equal("warn", root.GetProperty("status").GetString());
+        Assert.Equal("busy: alive", root.GetProperty("reason").GetString());
         Assert.Equal("Healfin", root.GetProperty("plugin").GetProperty("name").GetString());
         Assert.Equal("12.4.0", root.GetProperty("server").GetProperty("version").GetString());
         Assert.Equal(now, root.GetProperty("server").GetProperty("stableSince").GetDateTimeOffset());
@@ -26,6 +27,15 @@ public class SummaryTests
         Assert.Equal("warn", p.GetProperty("status").GetString());
         Assert.False(p.TryGetProperty("verdict", out _));
         Assert.False(p.GetProperty("disabled").GetBoolean());
+    }
+
+    [Fact]
+    public void Reason_NamesEveryProbeNotOk_WorstFirst()
+    {
+        ProbeView P(string id, Verdict v) => new(id, v, $"{id} reason", null, false, false);
+        Assert.Equal("checklist: checklist reason; busy: busy reason",
+            Summary.ReasonOf(Verdict.Warn, [P("busy", Verdict.Unknown), P("images", Verdict.Ok), P("checklist", Verdict.Warn), P("gpu", Verdict.Off)]));
+        Assert.Equal("2 probe(s) ok", Summary.ReasonOf(Verdict.Ok, [P("a", Verdict.Ok), P("b", Verdict.Ok), P("c", Verdict.Off)]));
     }
 
     [Theory]
