@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Healfin</title></head>
+<body>
+<div id="HealfinConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+<style>
+  #HealfinConfigPage .hf-status{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4em 1em;margin:.5em 0 1em}
+  #HealfinConfigPage .hf-badge{display:inline-block;min-width:4.5em;padding:.15em .6em;border-radius:1em;font-weight:600;text-align:center;text-transform:uppercase;font-size:.85em;border:1px solid currentColor}
+  #HealfinConfigPage .hf-ok{color:#5cb85c}
+  #HealfinConfigPage .hf-warn{color:#f0ad4e}
+  #HealfinConfigPage .hf-fail{color:#e05555}
+  #HealfinConfigPage .hf-unknown{color:#9aa0a6}
+  #HealfinConfigPage .hf-off{color:#9aa0a6;opacity:.7}
+  #HealfinConfigPage .hf-table{width:100%;border-collapse:collapse;margin-bottom:1.5em}
+  #HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{text-align:left;padding:.5em .6em;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
+  #HealfinConfigPage .hf-table td.hf-reason{overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-muted{opacity:.7;font-size:.9em}
+  #HealfinConfigPage .hf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:0 1.2em}
+  #HealfinConfigPage textarea{width:100%;box-sizing:border-box;min-height:5.5em;font-family:monospace;padding:.5em}
+  #HealfinConfigPage fieldset{border:1px solid rgba(128,128,128,.3);border-radius:.4em;margin:0 0 1.2em;padding:.6em 1em}
+  #HealfinConfigPage legend{padding:0 .4em;font-weight:600}
+  @media (max-width:40em){#HealfinConfigPage .hf-hide-narrow{display:none}}
+</style>
+<div class="content-primary">
+  <h2>Healfin</h2>
+  <p class="hf-muted">Read-only health checks. Healfin never writes to Jellyfin: this page only edits Healfin's own policy.</p>
+
+  <h3>Status</h3>
+  <div class="hf-status" aria-live="polite">
+    <span id="hf-global" class="hf-badge hf-unknown">…</span>
+    <span id="hf-reason"></span>
+  </div>
+  <table class="hf-table">
+    <caption class="hf-muted" id="hf-generated" style="caption-side:bottom;text-align:left"></caption>
+    <thead><tr><th scope="col">Probe</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col" class="hf-hide-narrow">Measured</th><th scope="col"><span class="hf-hide-narrow">Action</span></th></tr></thead>
+    <tbody id="hf-probes"></tbody>
+  </table>
+  <button is="emby-button" type="button" id="hf-refresh" class="raised button-cancel"><span>Refresh</span></button>
+
+  <h3 style="margin-top:2em">Policy</h3>
+  <form id="hf-form">
+    <fieldset>
+      <legend>Schedule</legend>
+      <div class="hf-grid">
+        <div class="inputContainer"><label class="inputLabel" for="hf-GraceSeconds">Grace after start (s)</label><input is="emby-input" type="number" id="hf-GraceSeconds" min="0" max="3600" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WindowStartHour">Night window start (hour)</label><input is="emby-input" type="number" id="hf-WindowStartHour" min="0" max="23" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WindowEndHour">Night window end (hour)</label><input is="emby-input" type="number" id="hf-WindowEndHour" min="0" max="23" required><div class="fieldDescription">Equal hours: heavy probes may run at any time.</div></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-LossWindowDays">Loss window (days)</label><input is="emby-input" type="number" id="hf-LossWindowDays" min="1" max="90" required><div class="fieldDescription">A loss of images or watched state stays red this long unless repaired.</div></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-RetentionDays">History kept (days)</label><input is="emby-input" type="number" id="hf-RetentionDays" min="1" max="3650" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WalNoGoMegabytes">WAL size that blocks a restart (MiB)</label><input is="emby-input" type="number" id="hf-WalNoGoMegabytes" min="1" required></div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Files on disk ↔ database</legend>
+      <div class="hf-grid">
+        <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileWarnCount">Warn from (files)</label><input is="emby-input" type="number" id="hf-ReconcileWarnCount" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileFailCount">Fail from (files)</label><input is="emby-input" type="number" id="hf-ReconcileFailCount" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileFailPercent">Fail from (%)</label><input is="emby-input" type="number" id="hf-ReconcileFailPercent" min="0" max="100" step="0.1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileRootTimeoutMinutes">Root timeout (min)</label><input is="emby-input" type="number" id="hf-ReconcileRootTimeoutMinutes" min="1" max="120" required></div>
+      </div>
+      <label class="inputLabel" for="hf-ReconcileIgnore">Ignored paths, one glob per line (e.g. */sample/*)</label>
+      <textarea id="hf-ReconcileIgnore" spellcheck="false"></textarea>
+    </fieldset>
+    <fieldset>
+      <legend>Images and watched state</legend>
+      <div class="hf-grid">
+        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesWarnLost">Images: warn from (lost)</label><input is="emby-input" type="number" id="hf-ImagesWarnLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailLost">Images: fail from (lost)</label><input is="emby-input" type="number" id="hf-ImagesFailLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailPoints">Images: fail from (coverage points)</label><input is="emby-input" type="number" id="hf-ImagesFailPoints" min="0" max="100" step="0.1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedWarnLost">Watched: warn from (couples)</label><input is="emby-input" type="number" id="hf-WatchedWarnLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailLost">Watched: fail from (couples)</label><input is="emby-input" type="number" id="hf-WatchedFailLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailPercent">Watched: fail from (%)</label><input is="emby-input" type="number" id="hf-WatchedFailPercent" min="0" max="100" step="0.1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedRetentionDays">Watched counts kept (days)</label><input is="emby-input" type="number" id="hf-WatchedRetentionDays" min="1" max="3650" required></div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>After-upgrade checklist</legend>
+      <div id="hf-checklist-off"></div>
+      <label class="inputLabel" for="hf-RelayAddresses">Relay or reverse proxy addresses, one per line</label>
+      <textarea id="hf-RelayAddresses" spellcheck="false"></textarea>
+      <label class="inputLabel" for="hf-ExpectedSettings">Expected settings, one rule per line</label>
+      <textarea id="hf-ExpectedSettings" spellcheck="false" placeholder="server.LogFileRetentionDays >= 14&#10;task RefreshLibrary scheduled"></textarea>
+      <div class="fieldDescription">server.&lt;Property&gt; or encoding.&lt;Property&gt; with = != &gt;= &lt;= &gt; &lt;, or task &lt;Key&gt; scheduled.</div>
+    </fieldset>
+    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+  </form>
+</div>
+<script type="text/javascript">
+/* global ApiClient, Dashboard */
+(function () {
+  'use strict';
+  var PLUGIN = 'bfee0977-b440-423d-a408-9b0413d8e3a4';
+  var NUMBERS = ['GraceSeconds', 'WindowStartHour', 'WindowEndHour', 'LossWindowDays', 'RetentionDays', 'WalNoGoMegabytes',
+    'ReconcileWarnCount', 'ReconcileFailCount', 'ReconcileFailPercent', 'ReconcileRootTimeoutMinutes',
+    'ImagesWarnLost', 'ImagesFailLost', 'ImagesFailPoints', 'WatchedWarnLost', 'WatchedFailLost', 'WatchedFailPercent', 'WatchedRetentionDays'];
+  var LISTS = ['ReconcileIgnore', 'RelayAddresses', 'ExpectedSettings'];
+  var VERDICTS = ['ok', 'warn', 'fail', 'unknown', 'off'];
+  var CONTROLS = { plugins: 'Plugin load state', gpu: 'GPU', defaultVersion: 'Version served by default', clientAddress: 'Real client addresses', expectedSettings: 'Expected settings' };
+  var page = document.getElementById('HealfinConfigPage');
+  var loading = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  // Server values are only ever inserted as text: plugin names and reasons are not trusted markup.
+  function cell(row, text, cls) {
+    var td = document.createElement('td');
+    td.textContent = text == null ? '' : String(text);
+    if (cls) { td.className = cls; }
+    row.appendChild(td);
+    return td;
+  }
+
+  function badge(el, status) {
+    el.textContent = status;
+    el.className = 'hf-badge hf-' + (VERDICTS.indexOf(status) >= 0 ? status : 'unknown');
+  }
+
+  function when(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
+
+  // "8m ago", "12h ago", "3d ago": the absolute date stays in the tooltip.
+  function ago(iso) {
+    if (!iso) { return '—'; }
+    var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+  }
+
+  function renderSummary(s) {
+    badge($('hf-global'), s.status);
+    $('hf-reason').textContent = s.reason;
+    $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version
+      + ' · stable since ' + ago(s.server.stableSince) + ' · generated ' + ago(s.generatedAt);
+    var body = $('hf-probes');
+    body.textContent = '';
+    s.probes.forEach(function (p) {
+      var row = document.createElement('tr');
+      var th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = p.id;
+      row.appendChild(th);
+      var status = cell(row, '');
+      var b = document.createElement('span');
+      badge(b, p.status);
+      status.appendChild(b);
+      cell(row, p.reason + (p.stale ? ' (stale)' : '') + (p.disabled ? ' (disabled until restart)' : ''), 'hf-reason');
+      cell(row, ago(p.measuredAt), 'hf-hide-narrow').title = when(p.measuredAt);
+      var action = cell(row, '');
+      var run = document.createElement('button');
+      run.type = 'button';
+      run.className = 'raised button-cancel';
+      run.setAttribute('is', 'emby-button');
+      run.textContent = 'Run';
+      run.setAttribute('aria-label', 'Measure ' + p.id + ' now');
+      run.addEventListener('click', function () { runProbe(p.id, run); });
+      action.appendChild(run);
+      body.appendChild(row);
+    });
+  }
+
+  function loadSummary() {
+    return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(renderSummary, function () {
+      badge($('hf-global'), 'unknown');
+      $('hf-reason').textContent = 'The summary could not be read.';
+    });
+  }
+
+  function runProbe(id, button) {
+    button.disabled = true;
+    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Healfin/Probes/' + encodeURIComponent(id) + '/Run'), dataType: 'json' })
+      .catch(function (r) {
+        var why = r && r.status === 409 ? 'not now: the server is starting, busy, or the probe is already running or disabled' : 'the measure failed';
+        Dashboard.alert({ title: 'Healfin', message: id + ': ' + why + '.' });
+      })
+      .then(loadSummary)
+      .then(function () { button.disabled = false; });
+  }
+
+  function renderPolicy(c) {
+    NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
+    LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
+    var box = $('hf-checklist-off');
+    box.textContent = '';
+    var off = (c.ChecklistOff || []).map(function (x) { return x.toLowerCase(); });
+    Object.keys(CONTROLS).forEach(function (key) {
+      var label = document.createElement('label');
+      label.className = 'checkboxContainer';
+      var input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('is', 'emby-checkbox');
+      input.dataset.control = key;
+      input.checked = off.indexOf(key.toLowerCase()) < 0;
+      var span = document.createElement('span');
+      span.textContent = 'Check: ' + CONTROLS[key];
+      label.appendChild(input);
+      label.appendChild(span);
+      box.appendChild(label);
+    });
+  }
+
+  function lines(id) {
+    return $(id).value.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 0; });
+  }
+
+  $('hf-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    Dashboard.showLoadingMsg();
+    ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
+      NUMBERS.forEach(function (k) { c[k] = Number($('hf-' + k).value); });
+      LISTS.forEach(function (k) { c[k] = lines('hf-' + k); });
+      c.ChecklistOff = Array.prototype.filter.call(page.querySelectorAll('[data-control]'), function (i) { return !i.checked; })
+        .map(function (i) { return i.dataset.control; });
+      return ApiClient.updatePluginConfiguration(PLUGIN, c);
+    }).then(function (r) {
+      Dashboard.processPluginConfigurationUpdateResult(r);
+    }, function () {
+      Dashboard.hideLoadingMsg();
+      Dashboard.alert({ title: 'Healfin', message: 'The policy could not be saved.' });
+    });
+    return false;
+  });
+
+  $('hf-refresh').addEventListener('click', loadSummary);
+
+  // pageshow and viewshow can both fire on one open: ignore the second while the first loads.
+  function show() {
+    if (loading) { return; }
+    loading = true;
+    Dashboard.showLoadingMsg();
+    Promise.all([ApiClient.getPluginConfiguration(PLUGIN).then(renderPolicy), loadSummary()])
+      .then(function () { Dashboard.hideLoadingMsg(); loading = false; }, function () { Dashboard.hideLoadingMsg(); loading = false; });
+  }
+
+  page.addEventListener('pageshow', show);
+  page.addEventListener('viewshow', show);
+})();
+</script>
+</div>
+</body>
+</html>
