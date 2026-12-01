@@ -247,9 +247,14 @@ public sealed class ProbeRunner : BackgroundService
 #if DEBUG
             ThrowInjectedFault(id, window);
 #endif
+            var started = _time.GetTimestamp();
             var result = await slot.Probe.RunAsync(window.Token).ConfigureAwait(false);
             slot.Errors = 0;
             Record(slot, result);
+            if (slot.Probe.Heavy)
+            {
+                _log.LogInformation("Healfin: probe {Probe} {Status} in {Ms} ms", id, result.Status.Wire(), (long)_time.GetElapsedTime(started).TotalMilliseconds);
+            }
         }
         catch (OperationCanceledException) when (window.IsCancellationRequested)
         {

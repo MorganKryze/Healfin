@@ -50,6 +50,9 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>checklist: addresses of the reverse proxies or relays in front of the server (empty: control off).</summary>
     public string[] RelayAddresses { get; set; } = [];
 
+    /// <summary>checklist: controls turned off (plugins, gpu, defaultVersion, clientAddress, expectedSettings), e.g. a known, accepted warning.</summary>
+    public string[] ChecklistOff { get; set; } = [];
+
     /// <summary>checklist: expected settings, e.g. "server.LogFileRetentionDays >= 14", "task RefreshLibrary scheduled" (empty: off).</summary>
     public string[] ExpectedSettings { get; set; } = [];
 

@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.Healfin.Probes;
 using MediaBrowser.Model.Plugins;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Control = Jellyfin.Plugin.Healfin.Probes.ChecklistProbe.Control;
 
@@ -52,6 +53,16 @@ public class ChecklistTests
         Assert.Equal(
             ["server.LogFileRetentionDays is 3, expected >= 14", "task CleanupUserDataTask scheduled: no trigger", "server.Nope = 1: unknown setting", "gibberish: unreadable rule"],
             r.Details);
+    }
+
+    [Fact]
+    public void AControlTurnedOff_IsNotRun_AndNeverCounts()
+    {
+        // No server services at all: every control that runs reads unknown; the one turned off reads off.
+        var probe = new ChecklistProbe(new Microsoft.Extensions.DependencyInjection.ServiceCollection().BuildServiceProvider());
+        var r = probe.Run(new PluginConfiguration { ChecklistOff = ["DefaultVersion"] }, default);
+        Assert.Equal("off", r.Data!["defaultVersion"]);
+        Assert.Equal("unknown", r.Data["plugins"]);
     }
 
     [Fact]

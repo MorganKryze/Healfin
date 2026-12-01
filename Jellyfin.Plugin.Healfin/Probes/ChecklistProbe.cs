@@ -31,9 +31,17 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
 
     public sealed record Control(string Name, Verdict Status, string Reason, IReadOnlyList<string> Details);
 
-    public Task<ProbeResult> RunAsync(CancellationToken cancellationToken)
+    public Task<ProbeResult> RunAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Run(Plugin.Instance?.Configuration ?? new PluginConfiguration(), cancellationToken));
+
+    public ProbeResult Run(PluginConfiguration config, CancellationToken cancellationToken)
     {
-        var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+        var off = config.ChecklistOff.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // A control turned off is not even run.
+        Control Guard(string name, Func<Control> check) =>
+            off.Contains(name) ? new Control(name, Verdict.Off, "turned off in the configuration", []) : ChecklistProbe.Guard(name, check);
+
         IReadOnlyList<Control> controls =
         [
             Guard("plugins", Plugins),
@@ -42,7 +50,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
             Guard("clientAddress", () => ClientAddress(config.RelayAddresses)),
             Guard("expectedSettings", () => ExpectedSettings(config.ExpectedSettings)),
         ];
-        return Task.FromResult(Summarize(controls));
+        return Summarize(controls);
     }
 
     public static ProbeResult Summarize(IReadOnlyList<Control> controls)
