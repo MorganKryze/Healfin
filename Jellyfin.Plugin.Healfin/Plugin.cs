@@ -10,7 +10,10 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)
     {
+        Instance = this;
     }
+
+    public static Plugin? Instance { get; private set; }
 
     public override string Name => "Healfin";
 

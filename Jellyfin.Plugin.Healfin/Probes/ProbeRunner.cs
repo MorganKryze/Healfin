@@ -1,0 +1,335 @@
+using Jellyfin.Plugin.Healfin.Api;
+using Jellyfin.Plugin.Healfin.Store;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+#if DEBUG
+using System.Collections.Concurrent;
+#endif
+
+namespace Jellyfin.Plugin.Healfin.Probes;
+
+public enum RunOutcome
+{
+    Ran,
+    NotFound,
+    Busy,
+    Disabled,
+}
+
+/// <summary>
+/// Schedules the probes and keeps their last results. Arms only at server start, waits for a grace delay, then runs
+/// each probe on its cadence. Nothing it does may throw into the server: every failure becomes a verdict (SPEC §3.2).
+/// </summary>
+public sealed class ProbeRunner : BackgroundService
+{
+    public const int MaxConsecutiveErrors = 3;
+
+    private readonly Dictionary<string, Slot> _slots;
+    private readonly SemaphoreSlim _heavy = new(1, 1);
+    private readonly ProbeStore _store;
+    private readonly TimeProvider _time;
+    private readonly IServiceProvider _services;
+    private readonly ILogger<ProbeRunner> _log;
+
+    public ProbeRunner(IEnumerable<IProbe> probes, ProbeStore store, TimeProvider time, IServiceProvider services, ILogger<ProbeRunner> log)
+    {
+        _slots = probes.ToDictionary(p => p.Id, p => new Slot(p));
+        _store = store;
+        _time = time;
+        _services = services;
+        _log = log;
+    }
+
+    /// <summary>Set once the grace delay after the server start has elapsed; no scheduled measure runs before.</summary>
+    public DateTimeOffset? StableSince { get; private set; }
+
+    public DateTimeOffset Now => _time.GetUtcNow();
+
+    private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        _log.LogInformation("Healfin: probe runner armed with {Count} probe(s)", _slots.Count);
+        return base.StartAsync(cancellationToken);
+    }
+
+    /// <summary>Global status and one view per probe, from the kept results. Measures nothing.</summary>
+    public (Verdict Status, IReadOnlyList<ProbeView> Probes) Snapshot()
+    {
+        var now = Now;
+        var views = _slots.Values.Select(s => s.View(now, StableSince is not null)).ToList();
+        return (Verdicts.Worst(views.Select(v => v.Verdict)), views);
+    }
+
+    public ProbeView? View(string id) => _slots.TryGetValue(id, out var s) ? s.View(Now, StableSince is not null) : null;
+
+    /// <summary>"Measure now": never waits for a running probe, answers Busy instead.</summary>
+    public async Task<RunOutcome> RunNowAsync(string id, CancellationToken cancellationToken) =>
+        _slots.TryGetValue(id, out var slot) ? await RunAsync(slot, wait: false, cancellationToken).ConfigureAwait(false) : RunOutcome.NotFound;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            foreach (var (id, result, at) in _store.LoadLatest())
+            {
+                if (_slots.TryGetValue(id, out var slot))
+                {
+                    (slot.Last, slot.LastAt) = (result, at);
+                }
+            }
+
+            await WaitForHostStartedAsync(stoppingToken).ConfigureAwait(false);
+            var grace = TimeSpan.FromSeconds(Math.Max(0, Config.GraceSeconds));
+            _log.LogInformation("Healfin: host started, probes wait {Grace} s", grace.TotalSeconds);
+            await Task.Delay(grace, _time, stoppingToken).ConfigureAwait(false);
+            StableSince = Now;
+            _log.LogInformation("Healfin: server stable, probes start");
+            await Task.WhenAll(_slots.Values.Select(s => LoopAsync(s, stoppingToken))).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            // An exception leaving ExecuteAsync would stop the whole host.
+            _log.LogError(e, "Healfin: probe runner stopped");
+        }
+    }
+
+    private async Task WaitForHostStartedAsync(CancellationToken stoppingToken)
+    {
+        if (_services.GetService<IHostApplicationLifetime>() is not { } lifetime)
+        {
+            return;
+        }
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (lifetime.ApplicationStarted.Register(() => started.TrySetResult()))
+        {
+            await started.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task LoopAsync(Slot slot, CancellationToken stoppingToken)
+    {
+        while (slot.DisabledReason is null)
+        {
+            await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
+            await Task.Delay(slot.Probe.Cadence, _time, stoppingToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<RunOutcome> RunAsync(Slot slot, bool wait, CancellationToken cancellationToken)
+    {
+        if (slot.DisabledReason is not null)
+        {
+            return RunOutcome.Disabled;
+        }
+
+        if (!await AcquireAsync(slot.Running, wait, cancellationToken).ConfigureAwait(false))
+        {
+            return RunOutcome.Busy;
+        }
+
+        try
+        {
+            var heavy = slot.Probe.Heavy;
+            if (heavy && !await AcquireAsync(_heavy, wait, cancellationToken).ConfigureAwait(false))
+            {
+                return RunOutcome.Busy;
+            }
+
+            try
+            {
+                await MeasureAsync(slot, cancellationToken).ConfigureAwait(false);
+                return slot.DisabledReason is null ? RunOutcome.Ran : RunOutcome.Disabled;
+            }
+            finally
+            {
+                if (heavy)
+                {
+                    _heavy.Release();
+                }
+            }
+        }
+        finally
+        {
+            slot.Running.Release();
+        }
+    }
+
+    private static async Task<bool> AcquireAsync(SemaphoreSlim gate, bool wait, CancellationToken cancellationToken)
+    {
+        if (!wait)
+        {
+            return gate.Wait(0, CancellationToken.None);
+        }
+
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task MeasureAsync(Slot slot, CancellationToken cancellationToken)
+    {
+        var id = slot.Probe.Id;
+        using var window = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        window.CancelAfter(slot.Probe.MaxDuration);
+        try
+        {
+#if DEBUG
+            ThrowInjectedFault(id, window);
+#endif
+            var result = await slot.Probe.RunAsync(window.Token).ConfigureAwait(false);
+            slot.Errors = 0;
+            Record(slot, result);
+        }
+        catch (OperationCanceledException) when (window.IsCancellationRequested)
+        {
+            // Server stopping or window exceeded: keep the last result; freshness turns it stale in time.
+            _log.LogWarning("Healfin: probe {Probe} cancelled, last result kept", id);
+        }
+        catch (ProbeDisabledException e)
+        {
+            Disable(slot, e.Message);
+        }
+        catch (SqliteException e) when (SchemaMismatch(e) is { } what)
+        {
+            Disable(slot, $"schema mismatch on {what}");
+        }
+        catch (Exception e)
+        {
+            // Only the type name reaches the summary: a message may carry a path.
+            var reason = $"error: {e.GetType().Name}";
+            _log.LogWarning(e, "Healfin: probe {Probe} failed ({Count} in a row)", id, slot.Errors + 1);
+            if (++slot.Errors >= MaxConsecutiveErrors)
+            {
+                Disable(slot, $"{reason}, {slot.Errors} consecutive failures");
+            }
+            else
+            {
+                Record(slot, new ProbeResult(Verdict.Unknown, reason));
+            }
+        }
+    }
+
+    /// <summary>"SQLite Error 1: 'no such column: b.Path'." → "b.Path".</summary>
+    public static string? SchemaMismatch(SqliteException e)
+    {
+        const string column = "no such column: ", table = "no such table: ";
+        var msg = e.Message;
+        var at = msg.IndexOf(column, StringComparison.Ordinal) is var c and >= 0 ? c + column.Length
+            : msg.IndexOf(table, StringComparison.Ordinal) is var t and >= 0 ? t + table.Length : -1;
+        return at < 0 ? null : msg[at..].TrimEnd('.', '\'');
+    }
+
+    private void Disable(Slot slot, string reason)
+    {
+        slot.DisabledReason = $"disabled: {reason}";
+        _log.LogWarning("Healfin: probe {Probe} {Reason} (until the next server start)", slot.Probe.Id, slot.DisabledReason);
+        Record(slot, new ProbeResult(Verdict.Unknown, slot.DisabledReason));
+    }
+
+    private void Record(Slot slot, ProbeResult result)
+    {
+        var at = Now;
+        (slot.Last, slot.LastAt) = (result, at);
+        _store.Save(slot.Probe.Id, result, at, Config.RetentionDays);
+    }
+
+#if DEBUG
+    private readonly ConcurrentDictionary<string, string> _faults = new();
+
+    private static readonly string[] FaultModes = ["missing", "schema", "error", "cancel", "none"];
+
+    /// <summary>Debug builds only: forces one failure case on a named probe (SPEC §3.2). "none" clears it.</summary>
+    public bool InjectFault(string id, string mode)
+    {
+        if (!_slots.ContainsKey(id) || !FaultModes.Contains(mode))
+        {
+            return false;
+        }
+
+        if (mode == "none")
+        {
+            _faults.TryRemove(id, out _);
+        }
+        else
+        {
+            _faults[id] = mode;
+        }
+
+        return true;
+    }
+
+    // Each mode raises the real exception the real failure would raise, so the classification above is what is tested.
+    private void ThrowInjectedFault(string id, CancellationTokenSource window)
+    {
+        if (!_faults.TryGetValue(id, out var mode))
+        {
+            return;
+        }
+
+        switch (mode)
+        {
+            case "missing":
+                _services.Require<NeverRegistered>();
+                break;
+            case "schema":
+                using (var db = new SqliteConnection("Data Source=:memory:"))
+                {
+                    db.Open();
+                    using var cmd = db.CreateCommand();
+                    cmd.CommandText = "SELECT b.NoSuchColumn FROM sqlite_master b";
+                    cmd.ExecuteScalar();
+                }
+
+                break;
+            case "error":
+                throw new InvalidOperationException("injected fault");
+            case "cancel":
+                window.Cancel();
+                window.Token.ThrowIfCancellationRequested();
+                break;
+        }
+    }
+
+    private sealed class NeverRegistered;
+#endif
+
+    private sealed class Slot(IProbe probe)
+    {
+        public IProbe Probe { get; } = probe;
+
+        public SemaphoreSlim Running { get; } = new(1, 1);
+
+        public ProbeResult? Last { get; set; }
+
+        public DateTimeOffset? LastAt { get; set; }
+
+        public int Errors { get; set; }
+
+        public string? DisabledReason { get; set; }
+
+        public ProbeView View(DateTimeOffset now, bool stable)
+        {
+            if (Last is null || LastAt is not { } at)
+            {
+                return new ProbeView(Probe.Id, Verdict.Unknown, stable ? "not measured yet" : "starting", null, false, DisabledReason is not null);
+            }
+
+            if (DisabledReason is not null)
+            {
+                return new ProbeView(Probe.Id, Verdict.Unknown, DisabledReason, at, false, true);
+            }
+
+            // A result older than two cadences means the probe no longer runs: it must not keep the page green.
+            var stale = now - at > 2 * Probe.Cadence;
+            return stale
+                ? new ProbeView(Probe.Id, Verdict.Unknown, $"stale: {Last.Reason}", at, true, false)
+                : new ProbeView(Probe.Id, Last.Status, Last.Reason, at, false, false);
+        }
+    }
+}

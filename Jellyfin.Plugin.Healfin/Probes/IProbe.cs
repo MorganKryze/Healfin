@@ -1,0 +1,61 @@
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jellyfin.Plugin.Healfin.Probes;
+
+public enum Verdict
+{
+    Ok,
+    Warn,
+    Fail,
+    Unknown,
+    Off,
+}
+
+/// <summary>What one probe run concluded. The runner stamps the time.</summary>
+public sealed record ProbeResult(Verdict Status, string Reason);
+
+/// <summary>One isolated measurement. It may throw: the runner turns any failure into a verdict, never into a server error.</summary>
+public interface IProbe
+{
+    string Id { get; }
+
+    TimeSpan Cadence { get; }
+
+    /// <summary>Heavy probes run one at a time.</summary>
+    bool Heavy { get; }
+
+    /// <summary>Past this, the run is cancelled and the previous result is kept.</summary>
+    TimeSpan MaxDuration { get; }
+
+    Task<ProbeResult> RunAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Thrown by a probe that cannot work on this server: the probe is disabled until the next start.</summary>
+public sealed class ProbeDisabledException(string reason) : Exception(reason);
+
+public static class Verdicts
+{
+    public static string Wire(this Verdict verdict) => verdict.ToString().ToLowerInvariant();
+
+    /// <summary>fail > warn > unknown > ok; off never counts.</summary>
+    public static int Rank(this Verdict verdict) => verdict switch
+    {
+        Verdict.Fail => 3,
+        Verdict.Warn => 2,
+        Verdict.Unknown => 1,
+        Verdict.Ok => 0,
+        _ => -1,
+    };
+
+    /// <summary>Worst of the active verdicts. Nothing active means nothing measured: unknown, never ok.</summary>
+    public static Verdict Worst(IEnumerable<Verdict> verdicts)
+    {
+        var active = verdicts.Where(v => v != Verdict.Off).ToList();
+        return active.Count == 0 ? Verdict.Unknown : active.MaxBy(Rank);
+    }
+
+    /// <summary>Resolves a server service by hand (fact F7): a missing one disables the probe instead of failing the server.</summary>
+    public static T Require<T>(this IServiceProvider services)
+        where T : class
+        => services.GetService<T>() ?? throw new ProbeDisabledException($"service {typeof(T).Name} not registered");
+}

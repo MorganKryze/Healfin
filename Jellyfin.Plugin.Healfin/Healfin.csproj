@@ -12,6 +12,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <JellyfinVersion>12.4.0</JellyfinVersion>
+    <!-- The version Jellyfin 12.4 ships (Microsoft.Data.Sqlite.Core in jellyfin.deps.json) -->
+    <SqliteVersion>10.0.14</SqliteVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +25,9 @@
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
     <PackageReference Include="Jellyfin.Database.Implementations" Version="$(JellyfinVersion)">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="$(SqliteVersion)">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
   </ItemGroup>

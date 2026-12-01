@@ -2,7 +2,12 @@ using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.Healfin;
 
-/// <summary>Plugin settings (the expected policy). Empty until the first probe needs one.</summary>
+/// <summary>Plugin settings (the expected policy).</summary>
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
+    /// <summary>Seconds to wait after the server start before any scheduled measure.</summary>
+    public int GraceSeconds { get; set; } = 120;
+
+    /// <summary>Days of daily history kept in healfin.db.</summary>
+    public int RetentionDays { get; set; } = 400;
 }

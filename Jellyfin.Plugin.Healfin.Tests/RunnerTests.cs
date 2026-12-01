@@ -1,0 +1,175 @@
+using Jellyfin.Plugin.Healfin.Probes;
+using Jellyfin.Plugin.Healfin.Store;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace Jellyfin.Plugin.Healfin.Tests;
+
+public sealed class RunnerTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("healfin-tests-").FullName;
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero));
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private ProbeRunner Runner(params IProbe[] probes) => new(
+        probes,
+        new ProbeStore(Path.Combine(_dir, "healfin.db"), NullLogger<ProbeStore>.Instance),
+        _time,
+        new ServiceCollection().BuildServiceProvider(),
+        NullLogger<ProbeRunner>.Instance);
+
+    [Fact]
+    public async Task UnclassifiedError_IsUnknown_ThenDisabledAtTheThirdInARow()
+    {
+        var runner = Runner(new FakeProbe("p", _ => throw new InvalidOperationException("/secret/path")));
+
+        Assert.Equal(RunOutcome.Ran, await runner.RunNowAsync("p", default));
+        var view = runner.View("p")!;
+        Assert.Equal((Verdict.Unknown, "error: InvalidOperationException", false), (view.Verdict, view.Reason, view.Disabled));
+
+        await runner.RunNowAsync("p", default);
+        Assert.Equal(RunOutcome.Disabled, await runner.RunNowAsync("p", default));
+        view = runner.View("p")!;
+        Assert.True(view.Disabled);
+        Assert.Equal(Verdict.Unknown, view.Verdict);
+        Assert.Equal("disabled: error: InvalidOperationException, 3 consecutive failures", view.Reason);
+        Assert.Equal(RunOutcome.Disabled, await runner.RunNowAsync("p", default));
+    }
+
+    [Fact]
+    public async Task ASuccess_ResetsTheErrorCount()
+    {
+        var fail = true;
+        var runner = Runner(new FakeProbe("p", _ => fail ? throw new IOException() : Ok));
+        await runner.RunNowAsync("p", default);
+        await runner.RunNowAsync("p", default);
+        fail = false;
+        await runner.RunNowAsync("p", default);
+        fail = true;
+        await runner.RunNowAsync("p", default);
+        await runner.RunNowAsync("p", default);
+        Assert.False(runner.View("p")!.Disabled);
+    }
+
+    [Fact]
+    public async Task MissingService_DisablesAtOnce()
+    {
+        var runner = Runner(new FakeProbe("p", _ => { new ServiceCollection().BuildServiceProvider().Require<IDisposable>(); return Ok; }));
+        Assert.Equal(RunOutcome.Disabled, await runner.RunNowAsync("p", default));
+        Assert.Equal("disabled: service IDisposable not registered", runner.View("p")!.Reason);
+    }
+
+    [Theory]
+    [InlineData("SELECT b.NoSuchColumn FROM sqlite_master b", "disabled: schema mismatch on b.NoSuchColumn")]
+    [InlineData("SELECT * FROM NoSuchTable", "disabled: schema mismatch on NoSuchTable")]
+    public async Task SchemaMismatch_DisablesAtOnce_AndNamesTheColumn(string sql, string reason)
+    {
+        var runner = Runner(new FakeProbe("p", _ =>
+        {
+            using var db = new SqliteConnection("Data Source=:memory:");
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteScalar();
+            return Ok;
+        }));
+        Assert.Equal(RunOutcome.Disabled, await runner.RunNowAsync("p", default));
+        Assert.Equal(reason, runner.View("p")!.Reason);
+    }
+
+    [Fact]
+    public async Task WindowExceeded_KeepsTheLastResult_AndCountsNoError()
+    {
+        var hang = false;
+        var runner = Runner(new FakeProbe("p", ct => hang ? Hang(ct) : Ok, maxDuration: TimeSpan.FromMilliseconds(50)));
+        await runner.RunNowAsync("p", default);
+        hang = true;
+        for (var i = 0; i < ProbeRunner.MaxConsecutiveErrors; i++)
+        {
+            Assert.Equal(RunOutcome.Ran, await runner.RunNowAsync("p", default));
+        }
+
+        var view = runner.View("p")!;
+        Assert.Equal((Verdict.Ok, "fine", false), (view.Verdict, view.Reason, view.Disabled));
+    }
+
+    [Fact]
+    public async Task AResultOlderThanTwoCadences_IsStaleAndUnknown()
+    {
+        var runner = Runner(new FakeProbe("p", _ => Ok));
+        await runner.RunNowAsync("p", default);
+        _time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(Verdict.Ok, runner.Snapshot().Status);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var (status, probes) = runner.Snapshot();
+        Assert.Equal(Verdict.Unknown, status);
+        Assert.True(probes[0].Stale);
+        Assert.Equal("stale: fine", probes[0].Reason);
+    }
+
+    [Fact]
+    public async Task AHeavyProbeRunning_MakesAnotherHeavyRunBusy_ButNotALightOne()
+    {
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource<ProbeResult>();
+        var runner = Runner(
+            new FakeProbe("heavy1", _ => { started.SetResult(); return release.Task.Result; }, heavy: true),
+            new FakeProbe("heavy2", _ => Ok, heavy: true),
+            new FakeProbe("light", _ => Ok));
+
+        var first = runner.RunNowAsync("heavy1", default);
+        await started.Task;
+
+        Assert.Equal(RunOutcome.Busy, await runner.RunNowAsync("heavy2", default));
+        Assert.Equal(RunOutcome.Ran, await runner.RunNowAsync("light", default));
+        release.SetResult(Ok);
+        Assert.Equal(RunOutcome.Ran, await first);
+        Assert.Equal(RunOutcome.Ran, await runner.RunNowAsync("heavy2", default));
+    }
+
+    [Fact]
+    public async Task Results_SurviveARestart()
+    {
+        await Runner(new FakeProbe("p", _ => Ok)).RunNowAsync("p", default);
+
+        var again = Runner(new FakeProbe("p", _ => Ok));
+        using var cts = new CancellationTokenSource();
+        await again.StartAsync(cts.Token);
+        // The runner loads the kept results before waiting for the host; give it a moment, then stop it.
+        for (var i = 0; i < 100 && again.View("p")!.MeasuredAt is null; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        await again.StopAsync(default);
+        var view = again.View("p")!;
+        Assert.Equal((Verdict.Ok, "fine"), (view.Verdict, view.Reason));
+        Assert.Equal(_time.GetUtcNow(), view.MeasuredAt);
+    }
+
+    private static ProbeResult Ok => new(Verdict.Ok, "fine");
+
+    private static ProbeResult Hang(CancellationToken ct)
+    {
+        Task.Delay(Timeout.Infinite, ct).GetAwaiter().GetResult();
+        return Ok;
+    }
+
+    private sealed class FakeProbe(string id, Func<CancellationToken, ProbeResult> run, bool heavy = false, TimeSpan? maxDuration = null) : IProbe
+    {
+        public string Id => id;
+
+        public TimeSpan Cadence => TimeSpan.FromMinutes(1);
+
+        public bool Heavy => heavy;
+
+        public TimeSpan MaxDuration => maxDuration ?? TimeSpan.FromSeconds(10);
+
+        public Task<ProbeResult> RunAsync(CancellationToken cancellationToken) => Task.Run(() => run(cancellationToken), CancellationToken.None);
+    }
+}
