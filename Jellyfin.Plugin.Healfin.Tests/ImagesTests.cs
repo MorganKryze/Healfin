@@ -48,16 +48,23 @@ public sealed class ImagesTests : IDisposable
         Assert.Equal(Verdict.Unknown, _probe.Judge(Movies(4, 4), Config).Status);
         Assert.Equal(Verdict.Unknown, _probe.Judge(Movies(4, 4), Config).Status);
         var r = _probe.Judge(Movies(4, 4), Config);
-        Assert.Equal((Verdict.Ok, "8/8 images, 0 lost since none, 0 missing on disk"), (r.Status, r.Reason));
+        Assert.Equal((Verdict.Ok, "8/8 images, 0 lost since best of 7 days, 0 missing on disk"), (r.Status, r.Reason));
         Assert.Equal(TimeSpan.FromHours(24), _probe.Cadence);
     }
 
     [Fact]
-    public void ALostImage_SameDay_IsJudgedAgainstThePreviousPlateau()
+    public void ALostImage_SameDay_IsJudgedAgainstTheDaysBest_EvenAfterARestart()
     {
         AtPlateau(Movies(4, 4));
-        var r = AtPlateau(Movies(4, 3));
-        Assert.Equal((Verdict.Fail, "7/8 images, 1 lost since previous plateau, 0 missing on disk"), (r.Status, r.Reason)); // 25 points
+        var restarted = new ImagesProbe(new ServiceCollection().BuildServiceProvider(), _store, _time);
+        ProbeResult r = null!;
+        for (var i = 0; i < ImagesProbe.Plateau; i++)
+        {
+            r = restarted.Judge(Movies(4, 3), Config);
+        }
+
+        Assert.Equal((Verdict.Fail, "7/8 images, 1 lost since best of 7 days, 0 missing on disk"), (r.Status, r.Reason)); // 25 points
+        Assert.Equal(Verdict.Ok, AtPlateau(Movies(4, 4)).Status);
         Assert.Equal(Verdict.Ok, AtPlateau(Movies(4, 4)).Status);
     }
 
@@ -81,14 +88,12 @@ public sealed class ImagesTests : IDisposable
         Assert.Equal(Verdict.Warn, AtPlateau(Movies(4, 4, missing: 1)).Status);
 
     [Fact]
-    public void ASimulatedDay_KeepsOneRowPerDayLibraryTypeAndImageType_AndComparesWithYesterday()
+    public void ASimulatedWeek_KeepsOneRowPerDayLibraryTypeAndImageType_AndAnUnrepairedLossStaysRedSevenDays()
     {
         AtPlateau(Movies(4, 4));
         _time.Advance(TimeSpan.FromDays(1));
-        var r = _probe.Judge(Movies(4, 3), Config);
-        Assert.Equal(Verdict.Unknown, r.Status);
-        r = AtPlateau(Movies(4, 3));
-        Assert.Equal("1 lost since 2026-12-01", r.Reason.Split(", ")[1]);
+        Assert.Equal(Verdict.Unknown, _probe.Judge(Movies(4, 3), Config).Status);
+        Assert.Equal("1 lost since best of 7 days", AtPlateau(Movies(4, 3)).Reason.Split(", ")[1]);
 
         Assert.Equal(
             [
@@ -96,5 +101,10 @@ public sealed class ImagesTests : IDisposable
                 ("2026-12-02", "lib1", "Movie", "Backdrop"), ("2026-12-02", "lib1", "Movie", "Primary"),
             ],
             _store.ImageDays().Select(d => (d.Day, d.Count.Library, d.Count.ItemType, d.Count.ImageType)));
+
+        _time.Advance(TimeSpan.FromDays(5)); // 2026-12-07: day 1 still in the window
+        Assert.Equal(Verdict.Fail, _probe.Judge(Movies(4, 3), Config).Status);
+        _time.Advance(TimeSpan.FromDays(1)); // 2026-12-08: day 1 has left it
+        Assert.Equal(Verdict.Ok, _probe.Judge(Movies(4, 3), Config).Status);
     }
 }

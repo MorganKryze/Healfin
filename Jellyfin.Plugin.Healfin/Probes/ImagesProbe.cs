@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Jellyfin.Plugin.Healfin.Probes;
 
 /// <summary>
-/// Image coverage per (library, item type, image type), kept once a day (SPEC §4.2). Alerts on images lost since the
-/// previous day (or, the first day, since the previous plateau) and on declared local images missing on disk.
+/// Image coverage per (library, item type, image type), the best of each day kept (SPEC §4.2). Alerts on images lost
+/// against the best of the last 7 days, so an unrepaired loss stays red for a week, and on declared local images
+/// missing on disk.
 /// A new coverage is only concluded after three identical readings. Heavy: night window and idle only.
 /// </summary>
 public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, TimeProvider time) : IProbe
@@ -29,8 +30,6 @@ public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, Tim
     private string? _lastSignature;
     private int _sameReadings;
     private string? _concludedSignature;
-    private IReadOnlyList<ImageCount>? _concluded;
-    private IReadOnlyList<ImageCount>? _previous;
 
     public string Id => "images";
 
@@ -71,16 +70,14 @@ public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, Tim
                 return new ProbeResult(Verdict.Unknown, $"settling {_sameReadings}/{Plateau}: {with}/{tracked} images", data);
             }
 
-            (_previous, _concluded, _concludedSignature) = (_concluded, m.Counts, signature);
+            _concludedSignature = signature;
         }
 
+        // Saved first: the very first plateau is its own baseline. The store keeps each day's best, so a loss is
+        // measured against the best of the window even across restarts.
         store.SaveImageDay(now, m.Counts, config.RetentionDays);
-
-        // Baseline: the latest earlier day kept; the first day, the previous plateau of this run of the server.
-        var days = store.ImageDays(before: now);
-        var (baselineName, baseline) = days.Count > 0
-            ? (days[0].Day, days.Select(d => d.Count).ToList())
-            : _previous is not null ? ("previous plateau", _previous.ToList()) : ("none", []);
+        var baseline = store.ImageBest(now, config.LossWindowDays);
+        var baselineName = $"best of {config.LossWindowDays} days";
 
         var lost = 0;
         var failed = false;

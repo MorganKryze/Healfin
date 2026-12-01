@@ -15,7 +15,7 @@ public sealed record ImageCount(string Library, string ItemType, string ImageTyp
 /// </summary>
 public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposable
 {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     private const string SchemaV1 = """
         BEGIN;
@@ -32,6 +32,14 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
                                   items INTEGER NOT NULL, with_image INTEGER NOT NULL, missing_file INTEGER NOT NULL,
                                   PRIMARY KEY (day, library, item_type, image_type));
         PRAGMA user_version = 2;
+        COMMIT;
+        """;
+
+    private const string SchemaV3 = """
+        BEGIN;
+        CREATE TABLE watched_daily (day TEXT NOT NULL, user_id TEXT NOT NULL, series TEXT NOT NULL, couples INTEGER NOT NULL,
+                                    PRIMARY KEY (day, user_id, series));
+        PRAGMA user_version = 3;
         COMMIT;
         """;
 
@@ -131,8 +139,53 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
         }
     }
 
-    /// <summary>Replaces the image coverage kept for a day (one row per library, item type, image type), then applies the retention.</summary>
-    public void SaveImageDay(DateTimeOffset at, IReadOnlyCollection<ImageCount> rows, int retentionDays)
+    /// <summary>
+    /// Keeps, per day and (library, item type, image type), the best coverage seen that day, then applies the retention.
+    /// The best, not the last: a loss during the day must not erase the reference it is measured against.
+    /// </summary>
+    public void SaveImageDay(DateTimeOffset at, IReadOnlyCollection<ImageCount> rows, int retentionDays) =>
+        Write("image coverage", at, retentionDays, "image_daily", rows, """
+            INSERT INTO image_daily VALUES ($day, $a, $b, $c, $n, $w, $m)
+              ON CONFLICT DO UPDATE SET items = excluded.items, with_image = excluded.with_image, missing_file = excluded.missing_file
+              WHERE excluded.with_image > image_daily.with_image
+            """, (cmd, r) =>
+        {
+            cmd.Parameters.AddWithValue("$a", r.Library);
+            cmd.Parameters.AddWithValue("$b", r.ItemType);
+            cmd.Parameters.AddWithValue("$c", r.ImageType);
+            cmd.Parameters.AddWithValue("$n", r.Items);
+            cmd.Parameters.AddWithValue("$w", r.WithImage);
+            cmd.Parameters.AddWithValue("$m", r.MissingFile);
+        });
+
+    /// <summary>Per (library, item type, image type), the best day of the last <paramref name="days"/> days, today included.</summary>
+    public IReadOnlyList<ImageCount> ImageBest(DateTimeOffset now, int days) =>
+        Read($"SELECT library, item_type, image_type, items, max(with_image), missing_file FROM image_daily WHERE day >= $from GROUP BY 1, 2, 3",
+            now.AddDays(1 - days), r => new ImageCount(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5)));
+
+    /// <summary>All image rows, oldest day first.</summary>
+    public IReadOnlyList<(string Day, ImageCount Count)> ImageDays() =>
+        Read("SELECT * FROM image_daily WHERE day >= $from ORDER BY day, library, item_type, image_type", DateTimeOffset.MinValue,
+            r => (r.GetString(0), new ImageCount(r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6))));
+
+    /// <summary>Keeps, per day and (user, series), the most watched couples seen that day.</summary>
+    public void SaveWatchedDay(DateTimeOffset at, IReadOnlyCollection<(string User, string Series, int Couples)> rows, int retentionDays) =>
+        Write("watched counts", at, retentionDays, "watched_daily", rows, """
+            INSERT INTO watched_daily VALUES ($day, $u, $s, $n)
+              ON CONFLICT DO UPDATE SET couples = excluded.couples WHERE excluded.couples > watched_daily.couples
+            """, (cmd, r) =>
+        {
+            cmd.Parameters.AddWithValue("$u", r.User);
+            cmd.Parameters.AddWithValue("$s", r.Series);
+            cmd.Parameters.AddWithValue("$n", r.Couples);
+        });
+
+    /// <summary>Per (user, series), the most couples of the last <paramref name="days"/> days, today included.</summary>
+    public IReadOnlyList<(string User, string Series, int Couples)> WatchedBest(DateTimeOffset now, int days) =>
+        Read("SELECT user_id, series, max(couples) FROM watched_daily WHERE day >= $from GROUP BY 1, 2", now.AddDays(1 - days),
+            r => (r.GetString(0), r.GetString(1), r.GetInt32(2)));
+
+    private void Write<T>(string what, DateTimeOffset at, int retentionDays, string table, IReadOnlyCollection<T> rows, string sql, Action<SqliteCommand, T> bind)
     {
         lock (_gate)
         {
@@ -145,21 +198,15 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
             {
                 using var tx = db.BeginTransaction();
                 using var cmd = db.CreateCommand();
-                cmd.CommandText = "DELETE FROM image_daily WHERE day = $day OR day < $cutoff";
-                cmd.Parameters.AddWithValue("$day", Day(at));
+                cmd.CommandText = $"DELETE FROM {table} WHERE day < $cutoff";
                 cmd.Parameters.AddWithValue("$cutoff", Day(at.AddDays(-retentionDays)));
                 cmd.ExecuteNonQuery();
-                cmd.CommandText = "INSERT INTO image_daily VALUES ($day, $l, $t, $i, $n, $w, $m)";
-                foreach (var r in rows)
+                cmd.CommandText = sql;
+                foreach (var row in rows)
                 {
                     cmd.Parameters.Clear();
                     cmd.Parameters.AddWithValue("$day", Day(at));
-                    cmd.Parameters.AddWithValue("$l", r.Library);
-                    cmd.Parameters.AddWithValue("$t", r.ItemType);
-                    cmd.Parameters.AddWithValue("$i", r.ImageType);
-                    cmd.Parameters.AddWithValue("$n", r.Items);
-                    cmd.Parameters.AddWithValue("$w", r.WithImage);
-                    cmd.Parameters.AddWithValue("$m", r.MissingFile);
+                    bind(cmd, row);
                     cmd.ExecuteNonQuery();
                 }
 
@@ -167,35 +214,28 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
             }
             catch (Exception e)
             {
-                log.LogWarning(e, "Healfin store: could not save the image coverage");
+                log.LogWarning(e, "Healfin store: could not save the {What}", what);
             }
         }
     }
 
-    /// <summary>Image coverage rows, oldest day first; only the latest day before <paramref name="before"/> when given.</summary>
-    public IReadOnlyList<(string Day, ImageCount Count)> ImageDays(DateTimeOffset? before = null)
+    private List<T> Read<T>(string sql, DateTimeOffset from, Func<SqliteDataReader, T> map)
     {
         lock (_gate)
         {
-            var rows = new List<(string, ImageCount)>();
+            var rows = new List<T>();
             if (Open() is not { } db)
             {
                 return rows;
             }
 
             using var cmd = db.CreateCommand();
-            cmd.CommandText = before is null
-                ? "SELECT * FROM image_daily ORDER BY day, library, item_type, image_type"
-                : "SELECT * FROM image_daily WHERE day = (SELECT max(day) FROM image_daily WHERE day < $day)";
-            if (before is { } b)
-            {
-                cmd.Parameters.AddWithValue("$day", Day(b));
-            }
-
+            cmd.CommandText = sql;
+            cmd.Parameters.AddWithValue("$from", from == DateTimeOffset.MinValue ? string.Empty : Day(from));
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                rows.Add((r.GetString(0), new ImageCount(r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6))));
+                rows.Add(map(r));
             }
 
             return rows;
@@ -234,7 +274,7 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
                 throw new InvalidOperationException($"healfin.db schema {version} is newer than this build ({SchemaVersion})");
             }
 
-            foreach (var (target, script) in new[] { (1, SchemaV1), (2, SchemaV2) })
+            foreach (var (target, script) in new[] { (1, SchemaV1), (2, SchemaV2), (3, SchemaV3) })
             {
                 if (version < target)
                 {

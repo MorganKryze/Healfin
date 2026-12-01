@@ -33,6 +33,20 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>reconcile: a root whose enumeration takes longer (frozen network mount) is reported unreachable.</summary>
     public int ReconcileRootTimeoutMinutes { get; set; } = 15;
 
+    /// <summary>images and watched: a loss is measured against the best of this many days, so it stays red that long unless repaired.</summary>
+    public int LossWindowDays { get; set; } = 7;
+
+    /// <summary>watched: warn from this many (user, item) couples lost.</summary>
+    public int WatchedWarnLost { get; set; } = 1;
+
+    /// <summary>watched: fail from this many couples lost, or this share of the best count.</summary>
+    public int WatchedFailLost { get; set; } = 100;
+
+    public double WatchedFailPercent { get; set; } = 1.0;
+
+    /// <summary>watched: days of per-(user, series) counts kept; only aggregates, never titles or names.</summary>
+    public int WatchedRetentionDays { get; set; } = 90;
+
     /// <summary>images: warn from this many images lost (or declared and missing on disk).</summary>
     public int ImagesWarnLost { get; set; } = 1;
 

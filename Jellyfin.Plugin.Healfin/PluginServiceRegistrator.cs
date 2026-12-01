@@ -23,6 +23,7 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<IProbe, BusyProbe>();
         services.AddSingleton<IProbe, ReconcileProbe>();
         services.AddSingleton<IProbe, ImagesProbe>();
+        services.AddSingleton<IProbe, WatchedProbe>();
 #if DEBUG
         services.AddSingleton<IProbe, NoopProbe>();
 #endif
