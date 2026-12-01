@@ -29,4 +29,15 @@ public sealed class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>reconcile: globs of paths never counted (e.g. */sample/*). Starts empty: the XML serializer appends to lists.</summary>
     public string[] ReconcileIgnore { get; set; } = [];
+
+    /// <summary>reconcile: a root whose enumeration takes longer (frozen network mount) is reported unreachable.</summary>
+    public int ReconcileRootTimeoutMinutes { get; set; } = 15;
+
+    /// <summary>images: warn from this many images lost (or declared and missing on disk).</summary>
+    public int ImagesWarnLost { get; set; } = 1;
+
+    /// <summary>images: fail from this many images lost in one (library, type, image type), or this many coverage points.</summary>
+    public int ImagesFailLost { get; set; } = 100;
+
+    public double ImagesFailPoints { get; set; } = 5.0;
 }

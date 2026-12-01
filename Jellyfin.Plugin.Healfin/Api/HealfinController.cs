@@ -1,4 +1,5 @@
 using System.Net.Mime;
+using System.Text.Json;
 using Jellyfin.Plugin.Healfin.Probes;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller;
@@ -29,8 +30,10 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
 
     /// <summary>Last result of one probe with its full detail (paths included). Never leaves the server's admins.</summary>
     [HttpGet("Probes/{id}")]
-    public ActionResult<object> GetProbe(string id) =>
-        runner.View(id) is { } view ? new { probe = view, detail = runner.Detail(id) } : NotFound();
+    public IActionResult GetProbe(string id) =>
+        runner.View(id) is { } view ? new JsonResult(new { probe = view, detail = runner.Detail(id) }, CamelCase) : NotFound();
+
+    private static readonly JsonSerializerOptions CamelCase = new(JsonSerializerDefaults.Web);
 
     /// <summary>Measure now. 409 while the server is starting, while the probe (or another heavy one) runs, or once it is disabled.</summary>
     [HttpPost("Probes/{id}/Run")]

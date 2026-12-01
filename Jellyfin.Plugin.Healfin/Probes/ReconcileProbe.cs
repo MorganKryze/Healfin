@@ -50,7 +50,26 @@ public sealed class ReconcileProbe(IServiceProvider services) : IProbe
         List<string> dead = [], absent = [], empty = [];
         foreach (var root in roots)
         {
-            counts.Add(Reconcile(root, items, extensions, config.ReconcileIgnore, dead, absent, empty, cancellationToken));
+            // A frozen network mount blocks inside the kernel, where no token reaches: give up on the root instead.
+            // ponytail: the blocked thread stays parked until the mount answers; nothing better exists from managed code.
+            var lists = (Dead: new List<string>(), Absent: new List<string>(), Empty: new List<string>());
+            RootCount count;
+            try
+            {
+                count = await Task.Run(() => Reconcile(root, items, extensions, config.ReconcileIgnore, lists.Dead, lists.Absent, lists.Empty, cancellationToken), cancellationToken)
+                    .WaitAsync(TimeSpan.FromMinutes(config.ReconcileRootTimeoutMinutes), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                counts.Add(new RootCount(root, true, 0, items.Count(p => p.StartsWith(root + "/", StringComparison.Ordinal)), 0, 0, 0));
+                continue;
+            }
+
+            counts.Add(count);
+            dead.AddRange(lists.Dead);
+            absent.AddRange(lists.Absent);
+            empty.AddRange(lists.Empty);
         }
 
         return Judge(counts, new Detail(counts, Cap(dead), Cap(absent), Cap(empty)), config);
