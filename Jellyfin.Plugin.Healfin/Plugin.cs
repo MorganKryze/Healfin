@@ -1,0 +1,20 @@
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Serialization;
+
+namespace Jellyfin.Plugin.Healfin;
+
+/// <summary>Read-only operational health checks for Jellyfin.</summary>
+public sealed class Plugin : BasePlugin<PluginConfiguration>
+{
+    public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
+        : base(applicationPaths, xmlSerializer)
+    {
+    }
+
+    public override string Name => "Healfin";
+
+    public override Guid Id => Guid.Parse("bfee0977-b440-423d-a408-9b0413d8e3a4");
+
+    public override string Description => "Read-only operational health checks for Jellyfin.";
+}

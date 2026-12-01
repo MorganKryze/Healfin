@@ -1,0 +1,56 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Jellyfin.Plugin.Healfin", "Jellyfin.Plugin.Healfin", "{73A8A2B2-F90A-52CB-DD0D-CC98677ED4A8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Healfin", "Jellyfin.Plugin.Healfin\Healfin.csproj", "{47911C3D-E04D-4C08-A8FB-91BA3E774488}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Jellyfin.Plugin.Healfin.Tests", "Jellyfin.Plugin.Healfin.Tests", "{236C5EA7-E09C-11DF-F973-BF310C0F5575}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Healfin.Tests", "Jellyfin.Plugin.Healfin.Tests\Healfin.Tests.csproj", "{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Debug|x64.Build.0 = Debug|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Debug|x86.Build.0 = Debug|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Release|Any CPU.Build.0 = Release|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Release|x64.ActiveCfg = Release|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Release|x64.Build.0 = Release|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Release|x86.ActiveCfg = Release|Any CPU
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488}.Release|x86.Build.0 = Release|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Debug|x64.Build.0 = Debug|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Debug|x86.Build.0 = Debug|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Release|x64.ActiveCfg = Release|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Release|x64.Build.0 = Release|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Release|x86.ActiveCfg = Release|Any CPU
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{47911C3D-E04D-4C08-A8FB-91BA3E774488} = {73A8A2B2-F90A-52CB-DD0D-CC98677ED4A8}
+		{F63862FC-E9EA-4CA7-A5DA-BED820811CAD} = {236C5EA7-E09C-11DF-F973-BF310C0F5575}
+	EndGlobalSection
+EndGlobal
