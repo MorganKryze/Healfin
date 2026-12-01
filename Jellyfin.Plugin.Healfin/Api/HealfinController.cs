@@ -35,6 +35,10 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
 
     private static readonly JsonSerializerOptions CamelCase = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The after-upgrade checklist, control by control.</summary>
+    [HttpGet("Checklist")]
+    public IActionResult GetChecklist() => GetProbe("checklist");
+
     /// <summary>Measure now. 409 while the server is starting, while the probe (or another heavy one) runs, or once it is disabled.</summary>
     [HttpPost("Probes/{id}/Run")]
     public async Task<ActionResult<ProbeView>> RunProbe(string id, CancellationToken cancellationToken)

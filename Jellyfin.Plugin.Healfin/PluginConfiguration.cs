@@ -47,6 +47,12 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>watched: days of per-(user, series) counts kept; only aggregates, never titles or names.</summary>
     public int WatchedRetentionDays { get; set; } = 90;
 
+    /// <summary>checklist: addresses of the reverse proxies or relays in front of the server (empty: control off).</summary>
+    public string[] RelayAddresses { get; set; } = [];
+
+    /// <summary>checklist: expected settings, e.g. "server.LogFileRetentionDays >= 14", "task RefreshLibrary scheduled" (empty: off).</summary>
+    public string[] ExpectedSettings { get; set; } = [];
+
     /// <summary>images: warn from this many images lost (or declared and missing on disk).</summary>
     public int ImagesWarnLost { get; set; } = 1;
 
