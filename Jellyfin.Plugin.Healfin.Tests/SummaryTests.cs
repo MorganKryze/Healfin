@@ -11,7 +11,7 @@ public class SummaryTests
     public void Summary_HasCamelCaseKeys_AndLowercaseVerdicts()
     {
         var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
-        var probe = new ProbeView("noop", Verdict.Warn, "alive", now, false, false);
+        var probe = new ProbeView("busy", Verdict.Warn, "alive", now, false, false) { Data = new() { ["restartReady"] = "NO-GO" } };
         var json = JsonSerializer.Serialize(new Summary("warn", new PluginInfo("Healfin", "0.1.0.0"), new ServerInfo("12.4.0", now), now, [probe]));
         var root = JsonDocument.Parse(json).RootElement;
 
@@ -21,7 +21,8 @@ public class SummaryTests
         Assert.Equal(now, root.GetProperty("server").GetProperty("stableSince").GetDateTimeOffset());
         Assert.Equal(now, root.GetProperty("generatedAt").GetDateTimeOffset());
         var p = Assert.Single(root.GetProperty("probes").EnumerateArray());
-        Assert.Equal("noop", p.GetProperty("id").GetString());
+        Assert.Equal("busy", p.GetProperty("id").GetString());
+        Assert.Equal("NO-GO", p.GetProperty("restartReady").GetString());
         Assert.Equal("warn", p.GetProperty("status").GetString());
         Assert.False(p.TryGetProperty("verdict", out _));
         Assert.False(p.GetProperty("disabled").GetBoolean());

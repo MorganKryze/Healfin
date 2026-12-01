@@ -8,6 +8,7 @@ namespace Jellyfin.Plugin.Healfin.Store;
 /// <summary>
 /// Healfin's own SQLite file (never jellyfin.db): the latest result of each probe, and its worst verdict of each day.
 /// If the file cannot be used, every call becomes a no-op and results live in memory only.
+/// ponytail: a result's Data is not kept; it describes live state and is re-measured once the server is stable.
 /// </summary>
 public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposable
 {

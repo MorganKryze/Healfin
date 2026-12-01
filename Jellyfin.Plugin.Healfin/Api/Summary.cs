@@ -22,6 +22,10 @@ public sealed record ProbeView(
 {
     [JsonPropertyName("status")]
     public string Status => Verdict.Wire();
+
+    /// <summary>Probe-specific fields (e.g. restartReady), flattened into the entry while the result is fresh.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, object>? Data { get; init; }
 }
 
 /// <summary>Body of GET /Healfin/Summary. Always carries <c>status</c> and the full probe list, so an empty page never reads as healthy.</summary>

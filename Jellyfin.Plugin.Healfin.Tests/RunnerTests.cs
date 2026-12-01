@@ -20,7 +20,10 @@ public sealed class RunnerTests : IDisposable
         new ProbeStore(Path.Combine(_dir, "healfin.db"), NullLogger<ProbeStore>.Instance),
         _time,
         new ServiceCollection().BuildServiceProvider(),
-        NullLogger<ProbeRunner>.Instance);
+        NullLogger<ProbeRunner>.Instance)
+    {
+        StableSince = _time.GetUtcNow(),
+    };
 
     [Fact]
     public async Task UnclassifiedError_IsUnknown_ThenDisabledAtTheThirdInARow()
@@ -138,6 +141,7 @@ public sealed class RunnerTests : IDisposable
         await Runner(new FakeProbe("p", _ => Ok)).RunNowAsync("p", default);
 
         var again = Runner(new FakeProbe("p", _ => Ok));
+        again.StableSince = null;
         using var cts = new CancellationTokenSource();
         await again.StartAsync(cts.Token);
         // The runner loads the kept results before waiting for the host; give it a moment, then stop it.
@@ -147,8 +151,9 @@ public sealed class RunnerTests : IDisposable
         }
 
         await again.StopAsync(default);
+        // Before the server is stable nothing is concluded, but the kept result's age shows.
         var view = again.View("p")!;
-        Assert.Equal((Verdict.Ok, "fine"), (view.Verdict, view.Reason));
+        Assert.Equal((Verdict.Unknown, "starting"), (view.Verdict, view.Reason));
         Assert.Equal(_time.GetUtcNow(), view.MeasuredAt);
     }
 
@@ -160,8 +165,32 @@ public sealed class RunnerTests : IDisposable
         return Ok;
     }
 
+    [Fact]
+    public async Task WithoutAFreshMeasure_TheEntryCarriesTheUnmeasuredData()
+    {
+        var fail = false;
+        var probe = new FakeProbe("p", _ => fail ? throw new IOException() : new ProbeResult(Verdict.Ok, "fine", new Dictionary<string, object> { ["restartReady"] = "GO" }))
+        {
+            Unmeasured = new Dictionary<string, object> { ["restartReady"] = "NO-GO" },
+        };
+        var runner = Runner(probe);
+        Assert.Equal("NO-GO", runner.View("p")!.Data!["restartReady"]);
+
+        await runner.RunNowAsync("p", default);
+        Assert.Equal("GO", runner.View("p")!.Data!["restartReady"]);
+
+        _time.Advance(TimeSpan.FromMinutes(3));
+        Assert.Equal("NO-GO", runner.View("p")!.Data!["restartReady"]);
+
+        fail = true;
+        await runner.RunNowAsync("p", default);
+        Assert.Equal("NO-GO", runner.View("p")!.Data!["restartReady"]);
+    }
+
     private sealed class FakeProbe(string id, Func<CancellationToken, ProbeResult> run, bool heavy = false, TimeSpan? maxDuration = null) : IProbe
     {
+        public IReadOnlyDictionary<string, object>? Unmeasured { get; init; }
+
         public string Id => id;
 
         public TimeSpan Cadence => TimeSpan.FromMinutes(1);

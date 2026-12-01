@@ -43,7 +43,7 @@ public sealed class ProbeRunner : BackgroundService
     }
 
     /// <summary>Set once the grace delay after the server start has elapsed; no scheduled measure runs before.</summary>
-    public DateTimeOffset? StableSince { get; private set; }
+    public DateTimeOffset? StableSince { get; internal set; }
 
     public DateTimeOffset Now => _time.GetUtcNow();
 
@@ -315,21 +315,24 @@ public sealed class ProbeRunner : BackgroundService
 
         public ProbeView View(DateTimeOffset now, bool stable)
         {
-            if (Last is null || LastAt is not { } at)
+            var unmeasured = Probe.Unmeasured?.ToDictionary();
+
+            // Until the server is stable, nothing is concluded: a result kept from before the restart only shows its age.
+            if (!stable || Last is null || LastAt is not { } at)
             {
-                return new ProbeView(Probe.Id, Verdict.Unknown, stable ? "not measured yet" : "starting", null, false, DisabledReason is not null);
+                return new ProbeView(Probe.Id, Verdict.Unknown, stable ? "not measured yet" : "starting", LastAt, false, DisabledReason is not null) { Data = unmeasured };
             }
 
             if (DisabledReason is not null)
             {
-                return new ProbeView(Probe.Id, Verdict.Unknown, DisabledReason, at, false, true);
+                return new ProbeView(Probe.Id, Verdict.Unknown, DisabledReason, at, false, true) { Data = unmeasured };
             }
 
             // A result older than two cadences means the probe no longer runs: it must not keep the page green.
             var stale = now - at > 2 * Probe.Cadence;
             return stale
-                ? new ProbeView(Probe.Id, Verdict.Unknown, $"stale: {Last.Reason}", at, true, false)
-                : new ProbeView(Probe.Id, Last.Status, Last.Reason, at, false, false);
+                ? new ProbeView(Probe.Id, Verdict.Unknown, $"stale: {Last.Reason}", at, true, false) { Data = unmeasured }
+                : new ProbeView(Probe.Id, Last.Status, Last.Reason, at, false, false) { Data = Last.Data?.ToDictionary() ?? unmeasured };
         }
     }
 }

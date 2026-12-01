@@ -10,4 +10,7 @@ public sealed class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Days of daily history kept in healfin.db.</summary>
     public int RetentionDays { get; set; } = 400;
+
+    /// <summary>A WAL above this size makes a restart NO-GO (its fold-back is a Healfin Actions step).</summary>
+    public int WalNoGoMegabytes { get; set; } = 256;
 }

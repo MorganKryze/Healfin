@@ -11,8 +11,8 @@ public enum Verdict
     Off,
 }
 
-/// <summary>What one probe run concluded. The runner stamps the time.</summary>
-public sealed record ProbeResult(Verdict Status, string Reason);
+/// <summary>What one probe run concluded. The runner stamps the time. <c>Data</c> appears in the probe's entry while fresh.</summary>
+public sealed record ProbeResult(Verdict Status, string Reason, IReadOnlyDictionary<string, object>? Data = null);
 
 /// <summary>One isolated measurement. It may throw: the runner turns any failure into a verdict, never into a server error.</summary>
 public interface IProbe
@@ -26,6 +26,9 @@ public interface IProbe
 
     /// <summary>Past this, the run is cancelled and the previous result is kept.</summary>
     TimeSpan MaxDuration { get; }
+
+    /// <summary>The entry's data while there is no fresh measure (starting, stale, failed, disabled): an absence is a value, never a missing field.</summary>
+    IReadOnlyDictionary<string, object>? Unmeasured => null;
 
     Task<ProbeResult> RunAsync(CancellationToken cancellationToken);
 }

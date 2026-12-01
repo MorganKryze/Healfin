@@ -46,9 +46,20 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     }
 
 #if DEBUG
-    /// <summary>Debug builds only: force a failure case (missing, schema, error, cancel; none clears) on a probe.</summary>
+    /// <summary>
+    /// Debug builds only: force a failure case (missing, schema, error, cancel; none clears) on a probe, or, for busy,
+    /// make one of its sources fail (?source=tasks|sessions|media|refresh queue|database|none).
+    /// </summary>
     [HttpPost("Debug/Fault/{id}")]
-    public IActionResult InjectFault(string id, [FromQuery] string mode) =>
-        runner.InjectFault(id, mode) ? NoContent() : BadRequest();
+    public IActionResult InjectFault(string id, [FromQuery] string? mode, [FromQuery] string? source)
+    {
+        if (id == "busy" && source is not null)
+        {
+            BusyProbe.BrokenSource = source == "none" ? null : source;
+            return NoContent();
+        }
+
+        return mode is not null && runner.InjectFault(id, mode) ? NoContent() : BadRequest();
+    }
 #endif
 }
