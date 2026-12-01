@@ -3,6 +3,7 @@ using Emby.Naming.Common;
 using Jellyfin.Database.Implementations;
 using MediaBrowser.Controller.Library;
 using Microsoft.EntityFrameworkCore;
+using Jellyfin.Plugin.Healfin.Store;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jellyfin.Plugin.Healfin.Probes;
@@ -12,19 +13,19 @@ namespace Jellyfin.Plugin.Healfin.Probes;
 /// the database, items whose file is gone (dead), files no item carries (absent), top-level folders without video,
 /// and roots that are gone. Heavy: runs in the night window, only when the server is idle.
 /// </summary>
-public sealed class ReconcileProbe(IServiceProvider services) : IProbe
+public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store = null) : IProbe
 {
-    public const int Plateau = 3;
+    public const int Plateau = Probes.Plateau.Needed;
     private const int DetailCap = 500;
 
-    private string? _lastSignature;
-    private int _sameReadings;
-    private bool _settling;
+    private readonly Plateau _plateau = new(store, "reconcile");
 
     public string Id => "reconcile";
 
     // ponytail: once a night when steady; every 5 min while a change settles toward its plateau.
-    public TimeSpan Cadence => _settling ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(24);
+    public TimeSpan Cadence => _plateau.Settling ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(24);
+
+    public bool Settling => _plateau.Settling;
 
     public bool Heavy => true;
 
@@ -83,8 +84,6 @@ public sealed class ReconcileProbe(IServiceProvider services) : IProbe
         int dead = counts.Sum(c => c.Dead), absent = counts.Sum(c => c.Absent), empty = counts.Sum(c => c.EmptyFolders);
 
         var signature = string.Join('|', counts.Select(c => $"{c.Unreachable}:{c.Dead}:{c.Absent}"));
-        _sameReadings = signature == _lastSignature ? _sameReadings + 1 : 1;
-        _lastSignature = signature;
 
         var reason = unreachable > 0
             ? $"{unreachable} root(s) unreachable; {dead} dead, {absent} absent"
@@ -92,14 +91,14 @@ public sealed class ReconcileProbe(IServiceProvider services) : IProbe
         var data = new Dictionary<string, object>
         {
             ["files"] = files, ["items"] = items, ["dead"] = dead, ["absent"] = absent,
-            ["emptyFolders"] = empty, ["rootsUnreachable"] = unreachable, ["readings"] = _sameReadings,
+            ["emptyFolders"] = empty, ["rootsUnreachable"] = unreachable, ["readings"] = _plateau.Readings,
         };
 
         var troubled = unreachable + dead + absent > 0;
-        _settling = troubled && _sameReadings < Plateau;
-        if (_settling)
+        if (!_plateau.Observe(signature, needsPlateau: troubled))
         {
-            return new ProbeResult(Verdict.Unknown, $"settling {_sameReadings}/{Plateau}: {reason}", data) { Detail = detail };
+            data["readings"] = _plateau.Readings;
+            return new ProbeResult(Verdict.Unknown, $"settling {_plateau.Readings}/{Plateau}: {reason}", data) { Detail = detail };
         }
 
         var status = unreachable > 0 || Over(dead, items, config) || Over(absent, files, config) ? Verdict.Fail

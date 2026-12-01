@@ -117,11 +117,18 @@
 
   function when(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
 
+  // "8m ago", "12h ago", "3d ago": the absolute date stays in the tooltip.
+  function ago(iso) {
+    if (!iso) { return '—'; }
+    var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+  }
+
   function renderSummary(s) {
     badge($('hf-global'), s.status);
     $('hf-reason').textContent = s.reason;
     $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version
-      + ' · stable since ' + when(s.server.stableSince) + ' · generated ' + when(s.generatedAt);
+      + ' · stable since ' + ago(s.server.stableSince) + ' · generated ' + ago(s.generatedAt);
     var body = $('hf-probes');
     body.textContent = '';
     s.probes.forEach(function (p) {
@@ -135,7 +142,7 @@
       badge(b, p.status);
       status.appendChild(b);
       cell(row, p.reason + (p.stale ? ' (stale)' : '') + (p.disabled ? ' (disabled until restart)' : ''), 'hf-reason');
-      cell(row, when(p.measuredAt), 'hf-hide-narrow');
+      cell(row, ago(p.measuredAt), 'hf-hide-narrow').title = when(p.measuredAt);
       var action = cell(row, '');
       var run = document.createElement('button');
       run.type = 'button';

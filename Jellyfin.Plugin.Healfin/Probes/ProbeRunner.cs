@@ -93,8 +93,21 @@ public sealed class ProbeRunner : BackgroundService
     public ProbeView? View(string id) => _slots.TryGetValue(id, out var s) ? s.View(Now, StableSince is not null) : null;
 
     /// <summary>"Measure now": never waits for a running probe, answers Busy instead.</summary>
-    public async Task<RunOutcome> RunNowAsync(string id, CancellationToken cancellationToken) =>
-        _slots.TryGetValue(id, out var slot) ? await RunAsync(slot, wait: false, cancellationToken).ConfigureAwait(false) : RunOutcome.NotFound;
+    public async Task<RunOutcome> RunNowAsync(string id, CancellationToken cancellationToken)
+    {
+        if (!_slots.TryGetValue(id, out var slot))
+        {
+            return RunOutcome.NotFound;
+        }
+
+        var outcome = await RunAsync(slot, wait: false, cancellationToken).ConfigureAwait(false);
+        if (outcome == RunOutcome.Ran && slot.Woken.CurrentCount == 0)
+        {
+            slot.Woken.Release(); // the scheduled loop re-plans from this measure (a plateau it started is followed up)
+        }
+
+        return outcome;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -144,9 +157,11 @@ public sealed class ProbeRunner : BackgroundService
     {
         while (slot.DisabledReason is null)
         {
-            if (slot.Probe.Heavy && UntilWindow(TimeZoneInfo.ConvertTime(Now, _time.LocalTimeZone)) is { } wait && wait > TimeSpan.Zero)
+            // The night window gates the start of a measure, not the confirmations of a plateau already under way.
+            if (slot.Probe.Heavy && !slot.Probe.Settling && UntilWindow(TimeZoneInfo.ConvertTime(Now, _time.LocalTimeZone)) is { } wait && wait > TimeSpan.Zero)
             {
-                await Task.Delay(wait, _time, stoppingToken).ConfigureAwait(false);
+                await SleepAsync(slot, wait, stoppingToken).ConfigureAwait(false);
+                continue;
             }
 
             // ponytail: a heavy probe that finds the server busy retries in 5 min, whatever its cadence.
@@ -155,8 +170,17 @@ public sealed class ProbeRunner : BackgroundService
 #else
             var outcome = await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
 #endif
-            var next = outcome == RunOutcome.NotIdle ? TimeSpan.FromMinutes(5) : slot.Probe.Cadence;
-            await Task.Delay(next, _time, stoppingToken).ConfigureAwait(false);
+            await SleepAsync(slot, outcome == RunOutcome.NotIdle ? TimeSpan.FromMinutes(5) : slot.Probe.Cadence, stoppingToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Sleeps; a measure asked for by hand restarts the sleep from it, on the cadence it leaves (5 min while settling).</summary>
+    private static async Task SleepAsync(Slot slot, TimeSpan first, CancellationToken stoppingToken)
+    {
+        var next = first;
+        while (await slot.Woken.WaitAsync(next, stoppingToken).ConfigureAwait(false))
+        {
+            next = slot.Probe.Cadence;
         }
     }
 
@@ -377,6 +401,9 @@ public sealed class ProbeRunner : BackgroundService
         public IProbe Probe { get; } = probe;
 
         public SemaphoreSlim Running { get; } = new(1, 1);
+
+        // ponytail: real-time wait (not the injected clock); only the scheduled loop uses it, never the tests.
+        public SemaphoreSlim Woken { get; } = new(0, 1);
 
         public ProbeResult? Last { get; set; }
 

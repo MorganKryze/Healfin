@@ -69,6 +69,20 @@ public sealed class ImagesTests : IDisposable
     }
 
     [Fact]
+    public void AfterARestart_UnchangedDataConcludesAtOnce_ButAChangeStillWaitsForItsPlateau()
+    {
+        AtPlateau(Movies(4, 4));
+        var restarted = new ImagesProbe(new ServiceCollection().BuildServiceProvider(), _store, _time);
+        Assert.Equal(Verdict.Ok, restarted.Judge(Movies(4, 4), Config).Status);
+        Assert.False(restarted.Settling);
+
+        var changed = restarted.Judge(Movies(5, 5), Config);
+        Assert.Equal(Verdict.Unknown, changed.Status);
+        Assert.True(restarted.Settling);
+        Assert.Equal(TimeSpan.FromMinutes(5), restarted.Cadence);
+    }
+
+    [Fact]
     public void ASmallLossInABigLibrary_Warns()
     {
         AtPlateau(Movies(10000, 10000));

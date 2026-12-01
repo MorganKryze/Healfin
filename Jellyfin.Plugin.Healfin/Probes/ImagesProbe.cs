@@ -14,7 +14,7 @@ namespace Jellyfin.Plugin.Healfin.Probes;
 /// </summary>
 public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, TimeProvider time) : IProbe
 {
-    public const int Plateau = 3;
+    public const int Plateau = Probes.Plateau.Needed;
     private const int DetailCap = 500;
 
     // ponytail: fixed table of what each type usually carries; make it configurable when a library proves it wrong.
@@ -27,15 +27,13 @@ public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, Tim
         ["BoxSet"] = [ImageInfoImageType.Primary],
     };
 
-    private string? _lastSignature;
-    private int _sameReadings;
-    private string? _concludedSignature;
+    private readonly Plateau _plateau = new(store, "images");
 
     public string Id => "images";
 
-    public TimeSpan Cadence => _concludedSignature is not null && _lastSignature == _concludedSignature
-        ? TimeSpan.FromHours(24)
-        : TimeSpan.FromMinutes(5);
+    public TimeSpan Cadence => _plateau.Settling ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(24);
+
+    public bool Settling => _plateau.Settling;
 
     public bool Heavy => true;
 
@@ -52,25 +50,19 @@ public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, Tim
     {
         var now = time.GetUtcNow();
         var signature = string.Join('|', m.Counts.Select(c => $"{c.Library}/{c.ItemType}/{c.ImageType}:{c.Items}:{c.WithImage}:{c.MissingFile}"));
-        _sameReadings = signature == _lastSignature ? _sameReadings + 1 : 1;
-        _lastSignature = signature;
+        var concluded = _plateau.Observe(signature);
 
         var with = m.Counts.Sum(c => c.WithImage);
         var tracked = m.Counts.Sum(c => c.Items);
         var data = new Dictionary<string, object>
         {
             ["images"] = with, ["expected"] = tracked, ["missingOnDisk"] = m.Counts.Sum(c => c.MissingFile),
-            ["darkSeasons"] = m.DarkSeasons, ["secondaryWithoutPrimary"] = m.SecondaryWithoutPrimary, ["readings"] = _sameReadings,
+            ["darkSeasons"] = m.DarkSeasons, ["secondaryWithoutPrimary"] = m.SecondaryWithoutPrimary, ["readings"] = _plateau.Readings,
         };
 
-        if (signature != _concludedSignature)
+        if (!concluded)
         {
-            if (_sameReadings < Plateau)
-            {
-                return new ProbeResult(Verdict.Unknown, $"settling {_sameReadings}/{Plateau}: {with}/{tracked} images", data);
-            }
-
-            _concludedSignature = signature;
+            return new ProbeResult(Verdict.Unknown, $"settling {_plateau.Readings}/{Plateau}: {with}/{tracked} images", data);
         }
 
         // Saved first: the very first plateau is its own baseline. The store keeps each day's best, so a loss is

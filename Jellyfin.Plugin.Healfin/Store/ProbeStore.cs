@@ -15,7 +15,7 @@ public sealed record ImageCount(string Library, string ItemType, string ImageTyp
 /// </summary>
 public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposable
 {
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
 
     private const string SchemaV1 = """
         BEGIN;
@@ -40,6 +40,13 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
         CREATE TABLE watched_daily (day TEXT NOT NULL, user_id TEXT NOT NULL, series TEXT NOT NULL, couples INTEGER NOT NULL,
                                     PRIMARY KEY (day, user_id, series));
         PRAGMA user_version = 3;
+        COMMIT;
+        """;
+
+    private const string SchemaV4 = """
+        BEGIN;
+        CREATE TABLE plateau (probe TEXT PRIMARY KEY, concluded TEXT NOT NULL);
+        PRAGMA user_version = 4;
         COMMIT;
         """;
 
@@ -185,6 +192,34 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
         Read("SELECT user_id, series, max(couples) FROM watched_daily WHERE day >= $from GROUP BY 1, 2", now.AddDays(1 - days),
             r => (r.GetString(0), r.GetString(1), r.GetInt32(2)));
 
+    /// <summary>Hash of the last concluded reading of a probe, or null.</summary>
+    public string? Concluded(string probe) =>
+        Read("SELECT concluded FROM plateau WHERE probe = $p", DateTimeOffset.MinValue, r => r.GetString(0), ("$p", probe)).FirstOrDefault();
+
+    public void SaveConcluded(string probe, string hash)
+    {
+        lock (_gate)
+        {
+            if (Open() is not { } db)
+            {
+                return;
+            }
+
+            try
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "INSERT INTO plateau VALUES ($p, $h) ON CONFLICT (probe) DO UPDATE SET concluded = excluded.concluded";
+                cmd.Parameters.AddWithValue("$p", probe);
+                cmd.Parameters.AddWithValue("$h", hash);
+                cmd.ExecuteNonQuery();
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "Healfin store: could not save the plateau of {Probe}", probe);
+            }
+        }
+    }
+
     private void Write<T>(string what, DateTimeOffset at, int retentionDays, string table, IReadOnlyCollection<T> rows, string sql, Action<SqliteCommand, T> bind)
     {
         lock (_gate)
@@ -219,7 +254,7 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
         }
     }
 
-    private List<T> Read<T>(string sql, DateTimeOffset from, Func<SqliteDataReader, T> map)
+    private List<T> Read<T>(string sql, DateTimeOffset from, Func<SqliteDataReader, T> map, params (string Name, object Value)[] extra)
     {
         lock (_gate)
         {
@@ -231,7 +266,16 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
 
             using var cmd = db.CreateCommand();
             cmd.CommandText = sql;
-            cmd.Parameters.AddWithValue("$from", from == DateTimeOffset.MinValue ? string.Empty : Day(from));
+            if (sql.Contains("$from", StringComparison.Ordinal))
+            {
+                cmd.Parameters.AddWithValue("$from", from == DateTimeOffset.MinValue ? string.Empty : Day(from));
+            }
+
+            foreach (var (name, value) in extra)
+            {
+                cmd.Parameters.AddWithValue(name, value);
+            }
+
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -274,7 +318,7 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
                 throw new InvalidOperationException($"healfin.db schema {version} is newer than this build ({SchemaVersion})");
             }
 
-            foreach (var (target, script) in new[] { (1, SchemaV1), (2, SchemaV2), (3, SchemaV3) })
+            foreach (var (target, script) in new[] { (1, SchemaV1), (2, SchemaV2), (3, SchemaV3), (4, SchemaV4) })
             {
                 if (version < target)
                 {

@@ -13,7 +13,7 @@ namespace Jellyfin.Plugin.Healfin.Probes;
 /// </summary>
 public sealed class WatchedProbe(IServiceProvider services, ProbeStore store, TimeProvider time) : IProbe
 {
-    public const int Plateau = 3;
+    public const int Plateau = Probes.Plateau.Needed;
     public const string CleanupTaskKey = "CleanupUserDataTask";
     private const string Movies = "-";
     private const int DetailCap = 500;
@@ -21,15 +21,13 @@ public sealed class WatchedProbe(IServiceProvider services, ProbeStore store, Ti
     // Measured in 10.11 (infra kb) and 12.4 (SPEC F17): a deleted item's rows move to this sentinel item and get a RetentionDate.
     private static readonly Guid Detached = new("00000000-0000-0000-0000-000000000001");
 
-    private string? _lastSignature;
-    private int _sameReadings;
-    private string? _concludedSignature;
+    private readonly Plateau _plateau = new(store, "watched");
 
     public string Id => "watched";
 
-    public TimeSpan Cadence => _concludedSignature is not null && _lastSignature == _concludedSignature
-        ? TimeSpan.FromHours(24)
-        : TimeSpan.FromMinutes(5);
+    public TimeSpan Cadence => _plateau.Settling ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(24);
+
+    public bool Settling => _plateau.Settling;
 
     public bool Heavy => true;
 
@@ -73,26 +71,20 @@ public sealed class WatchedProbe(IServiceProvider services, ProbeStore store, Ti
         var recentDetached = detached.Count(r => now.UtcDateTime - r.RetentionDate!.Value < TimeSpan.FromDays(90));
 
         var signature = string.Join('|', counts.Select(c => $"{c.User}/{c.Series}:{c.Couples}")) + $"|d{detached.Count}";
-        _sameReadings = signature == _lastSignature ? _sameReadings + 1 : 1;
-        _lastSignature = signature;
+        var concluded = _plateau.Observe(signature);
 
         var total = couples.Count;
         var data = new Dictionary<string, object>
         {
             ["couples"] = total, ["users"] = counts.Select(c => c.User).Distinct().Count(), ["atRisk"] = atRisk.Count,
             ["detachedRows"] = detached.Count, ["detachedPlayed"] = detachedPlayed, ["cleanupArmed"] = m.CleanupArmed,
-            ["readings"] = _sameReadings,
+            ["readings"] = _plateau.Readings,
         };
 
-        if (signature != _concludedSignature)
+        if (!concluded)
         {
-            if (_sameReadings < Plateau)
-            {
-                // During a rename or a rescan the register falls then comes back: nothing is concluded before the plateau.
-                return new ProbeResult(Verdict.Unknown, $"settling {_sameReadings}/{Plateau}: {total} couples, conclude nothing yet", data);
-            }
-
-            _concludedSignature = signature;
+            // During a rename or a rescan the register falls then comes back: nothing is concluded before the plateau.
+            return new ProbeResult(Verdict.Unknown, $"settling {_plateau.Readings}/{Plateau}: {total} couples, conclude nothing yet", data);
         }
 
         store.SaveWatchedDay(now, counts, config.WatchedRetentionDays);

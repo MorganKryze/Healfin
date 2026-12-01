@@ -31,6 +31,9 @@ public interface IProbe
     /// <summary>Past this, the run is cancelled and the previous result is kept.</summary>
     TimeSpan MaxDuration { get; }
 
+    /// <summary>A change waits for its plateau: the scheduler re-measures on the probe's cadence, outside the night window too.</summary>
+    bool Settling => false;
+
     /// <summary>Past this age a result is stale and reads unknown. Default: two cadences; heavy probes run nightly.</summary>
     TimeSpan StaleAfter => Heavy ? TimeSpan.FromHours(48) : 2 * Cadence;
 
