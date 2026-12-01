@@ -21,6 +21,7 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<ProbeRunner>();
         services.AddHostedService(sp => sp.GetRequiredService<ProbeRunner>());
         services.AddSingleton<IProbe, BusyProbe>();
+        services.AddSingleton<IProbe, ReconcileProbe>();
 #if DEBUG
         services.AddSingleton<IProbe, NoopProbe>();
 #endif

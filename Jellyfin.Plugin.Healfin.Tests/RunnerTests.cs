@@ -23,7 +23,29 @@ public sealed class RunnerTests : IDisposable
         NullLogger<ProbeRunner>.Instance)
     {
         StableSince = _time.GetUtcNow(),
+        IdleGate = _ => Task.FromResult(true),
     };
+
+    [Fact]
+    public async Task AHeavyProbe_WaitsWhileTheServerIsNotIdle()
+    {
+        var runs = 0;
+        var runner = Runner(new FakeProbe("h", _ => { runs++; return Ok; }, heavy: true));
+        runner.IdleGate = _ => Task.FromResult(false);
+        Assert.Equal(RunOutcome.NotIdle, await runner.RunNowAsync("h", default));
+        Assert.Equal(0, runs);
+
+        runner.IdleGate = _ => Task.FromResult(true);
+        Assert.Equal(RunOutcome.Ran, await runner.RunNowAsync("h", default));
+        Assert.Equal(1, runs);
+    }
+
+    [Theory]
+    [InlineData(3, 0)]     // inside 02:00-06:00
+    [InlineData(1, 60)]    // one hour before it opens
+    [InlineData(6, 1200)]  // just closed: tomorrow 02:00
+    public void TheNightWindow_DelaysScheduledHeavyRuns(int hour, int minutes) =>
+        Assert.Equal(TimeSpan.FromMinutes(minutes), ProbeRunner.UntilWindow(new DateTimeOffset(2026, 12, 1, hour, 0, 0, TimeSpan.Zero)));
 
     [Fact]
     public async Task UnclassifiedError_IsUnknown_ThenDisabledAtTheThirdInARow()

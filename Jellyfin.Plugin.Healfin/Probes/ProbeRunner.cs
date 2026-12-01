@@ -16,6 +16,7 @@ public enum RunOutcome
     NotFound,
     Busy,
     Disabled,
+    NotIdle,
 }
 
 /// <summary>
@@ -40,12 +41,38 @@ public sealed class ProbeRunner : BackgroundService
         _time = time;
         _services = services;
         _log = log;
+        IdleGate = BusyIsIdleAsync;
+    }
+
+    // Closed by default: no busy probe, a failed measure or anything but "idle" keeps heavy probes off.
+    private async Task<bool> BusyIsIdleAsync(CancellationToken cancellationToken)
+    {
+        if (!_slots.TryGetValue("busy", out var busy))
+        {
+            return false;
+        }
+
+        try
+        {
+            var result = await busy.Probe.RunAsync(cancellationToken).ConfigureAwait(false);
+            return result.Data?.GetValueOrDefault("busy") as string == "idle";
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Set once the grace delay after the server start has elapsed; no scheduled measure runs before.</summary>
     public DateTimeOffset? StableSince { get; internal set; }
 
     public DateTimeOffset Now => _time.GetUtcNow();
+
+    /// <summary>Heavy probes only start when this says the server is idle. Default: a fresh busy measure says "idle".</summary>
+    internal Func<CancellationToken, Task<bool>> IdleGate { get; set; }
+
+    /// <summary>Full last result of a probe, paths included (admin detail route).</summary>
+    public object? Detail(string id) => _slots.TryGetValue(id, out var s) ? s.Last?.Detail : null;
 
     private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
@@ -117,9 +144,36 @@ public sealed class ProbeRunner : BackgroundService
     {
         while (slot.DisabledReason is null)
         {
-            await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
-            await Task.Delay(slot.Probe.Cadence, _time, stoppingToken).ConfigureAwait(false);
+            if (slot.Probe.Heavy && UntilWindow(TimeZoneInfo.ConvertTime(Now, _time.LocalTimeZone)) is { } wait && wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, _time, stoppingToken).ConfigureAwait(false);
+            }
+
+            // ponytail: a heavy probe that finds the server busy retries in 5 min, whatever its cadence.
+            var outcome = await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
+            var next = outcome == RunOutcome.NotIdle ? TimeSpan.FromMinutes(5) : slot.Probe.Cadence;
+            await Task.Delay(next, _time, stoppingToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Time left before the night window opens; zero inside it. Equal hours mean no window.</summary>
+    public static TimeSpan UntilWindow(DateTimeOffset localNow)
+    {
+        var config = Config;
+        int start = config.WindowStartHour, end = config.WindowEndHour, hour = localNow.Hour;
+        var inside = start == end || (start < end ? hour >= start && hour < end : hour >= start || hour < end);
+        if (inside)
+        {
+            return TimeSpan.Zero;
+        }
+
+        var opening = localNow.Date.AddHours(start);
+        if (opening <= localNow.DateTime)
+        {
+            opening = opening.AddDays(1);
+        }
+
+        return opening - localNow.DateTime;
     }
 
     private async Task<RunOutcome> RunAsync(Slot slot, bool wait, CancellationToken cancellationToken)
@@ -140,6 +194,13 @@ public sealed class ProbeRunner : BackgroundService
             if (heavy && !await AcquireAsync(_heavy, wait, cancellationToken).ConfigureAwait(false))
             {
                 return RunOutcome.Busy;
+            }
+
+            if (heavy && !await IdleGate(cancellationToken).ConfigureAwait(false))
+            {
+                _heavy.Release();
+                _log.LogInformation("Healfin: probe {Probe} postponed, server not idle", slot.Probe.Id);
+                return RunOutcome.NotIdle;
             }
 
             try

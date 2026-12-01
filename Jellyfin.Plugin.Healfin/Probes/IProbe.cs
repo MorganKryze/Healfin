@@ -12,7 +12,11 @@ public enum Verdict
 }
 
 /// <summary>What one probe run concluded. The runner stamps the time. <c>Data</c> appears in the probe's entry while fresh.</summary>
-public sealed record ProbeResult(Verdict Status, string Reason, IReadOnlyDictionary<string, object>? Data = null);
+public sealed record ProbeResult(Verdict Status, string Reason, IReadOnlyDictionary<string, object>? Data = null)
+{
+    /// <summary>Full result (paths included): only served by the admin detail route, never by the summary, never stored.</summary>
+    public object? Detail { get; init; }
+}
 
 /// <summary>One isolated measurement. It may throw: the runner turns any failure into a verdict, never into a server error.</summary>
 public interface IProbe

@@ -27,6 +27,11 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
             probes);
     }
 
+    /// <summary>Last result of one probe with its full detail (paths included). Never leaves the server's admins.</summary>
+    [HttpGet("Probes/{id}")]
+    public ActionResult<object> GetProbe(string id) =>
+        runner.View(id) is { } view ? new { probe = view, detail = runner.Detail(id) } : NotFound();
+
     /// <summary>Measure now. 409 while the server is starting, while the probe (or another heavy one) runs, or once it is disabled.</summary>
     [HttpPost("Probes/{id}/Run")]
     public async Task<ActionResult<ProbeView>> RunProbe(string id, CancellationToken cancellationToken)
@@ -40,6 +45,7 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
         {
             RunOutcome.NotFound => NotFound(),
             RunOutcome.Busy => Conflict("a probe is already running"),
+            RunOutcome.NotIdle => Conflict("server not idle: heavy probes wait"),
             RunOutcome.Disabled => Conflict(runner.View(id)),
             _ => runner.View(id)!,
         };
