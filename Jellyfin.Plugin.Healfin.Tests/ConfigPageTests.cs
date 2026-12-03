@@ -237,6 +237,16 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void ProbeList_OffersNoRunWhileStarting()
+    {
+        // The server refuses every measure until Jellyfin is stable: neither the waiting fold nor an off probe left
+        // in sight may offer Run.
+        Assert.Contains("probes.forEach(function (p) { list.appendChild(probeRow(p, kind === 'starting')); });", Function("fold"), StringComparison.Ordinal);
+        Assert.Contains("look.appendChild(probeRow(p, starting));", Function("renderProbes"), StringComparison.Ordinal);
+        Assert.Contains("if (!noRun) {", Function("probeRow"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProbeList_SplitsOnlyChecklistReasons()
     {
         var body = Function("reasonLines");

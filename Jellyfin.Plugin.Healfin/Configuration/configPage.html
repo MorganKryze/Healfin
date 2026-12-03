@@ -452,7 +452,8 @@
   }
 
   // Everything that needs the administrator first, worst then by name; healthy fresh probes fold away. Off, stale
-  // and disabled probes never fold: off is the administrator's choice and stays in sight.
+  // and disabled probes never fold: off is the administrator's choice and stays in sight. No row offers Run while
+  // Jellyfin starts: the server refuses every measure until it is stable.
   function renderProbes(s) {
     $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version;
     var look = $('hf-look');
@@ -464,7 +465,7 @@
     });
     var starting = !(s.server && s.server.stableSince);
     var folded = probes.filter(function (p) { return starting ? shown(p) !== 'off' : !needsLook(p); });
-    probes.filter(function (p) { return folded.indexOf(p) < 0; }).forEach(function (p) { look.appendChild(probeRow(p)); });
+    probes.filter(function (p) { return folded.indexOf(p) < 0; }).forEach(function (p) { look.appendChild(probeRow(p, starting)); });
     look.hidden = look.childNodes.length === 0;
     if (folded.length === 0) { return; }
     var n = folded.length;
