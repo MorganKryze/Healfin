@@ -454,6 +454,40 @@ public class ConfigPageTests
         Assert.Contains("renderSectionVerdicts(s)", Function("loadSummary"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PolicyLinks_PointAtElementsTheInPageListenerHandles()
+    {
+        // A target outside "#hf-" escapes the listener and the hash reaches the dashboard router; a target with no
+        // element leaves goTo with nothing to move to.
+        var page = Page();
+        var script = Script();
+        Assert.Contains("closest('a[href^=\"#hf-\"]')", script, StringComparison.Ordinal);
+        var literal = Regex.Match(script, @"var SECTIONS = \{(?<pairs>[^}]*)\};");
+        Assert.True(literal.Success, "SECTIONS is missing");
+        var sections = Regex.Matches(literal.Groups["pairs"].Value, @"(?<id>\w+): '(?<target>[^']*)'")
+            .ToDictionary(m => m.Groups["id"].Value, m => m.Groups["target"].Value);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                // busy has no section of its own: its link lands on the WAL field it is judged by.
+                ["busy"] = "hf-WalNoGoMegabytes",
+                ["reconcile"] = "hf-sec-reconcile",
+                ["images"] = "hf-sec-images",
+                ["watched"] = "hf-sec-watched",
+                ["checklist"] = "hf-sec-checklist",
+            },
+            sections);
+        Assert.All(sections.Values, t => Assert.Contains("id=\"" + t + "\"", page, StringComparison.Ordinal));
+        Assert.Contains("a.setAttribute('href', '#' + SECTIONS[p.id]);", Function("thresholdLine"), StringComparison.Ordinal);
+
+        var index = Function("renderIndex");
+        Assert.Contains("var target = 'hf-sec-' + row[0];", index, StringComparison.Ordinal);
+        Assert.Contains("a.setAttribute('href', '#' + target);", index, StringComparison.Ordinal);
+        var rows = Regex.Matches(index, @"\['(?<id>\w+)', '").Select(m => m.Groups["id"].Value).ToList();
+        Assert.Equal(new[] { "schedule", "reconcile", "images", "watched", "checklist" }, rows);
+        Assert.All(rows, id => Assert.Contains("<fieldset id=\"hf-sec-" + id + "\">", page, StringComparison.Ordinal));
+    }
+
     private static string[] Fields(string code) =>
         Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
 
