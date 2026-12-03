@@ -88,6 +88,8 @@
   #HealfinConfigPage input{scroll-margin-top:7rem}
   #HealfinConfigPage fieldset:focus{outline:none}
   #HealfinConfigPage fieldset:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #HealfinConfigPage #hf-pol-t:focus{outline:none}
+  #HealfinConfigPage #hf-pol-t:focus-visible{outline:2px solid currentColor;outline-offset:2px}
   #HealfinConfigPage .hf-sec-st{display:inline-flex;align-items:center;gap:8px;font-size:.875rem;font-weight:600}
   #HealfinConfigPage .hf-sec-p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   #HealfinConfigPage .hf-pol{margin:4px 0 0;max-width:70ch;font-size:.9375rem;opacity:.85;overflow-wrap:anywhere}
@@ -131,7 +133,7 @@
   <div id="hf-folds"></div>
   <p class="hf-muted" id="hf-generated"></p>
 
-  <h3 style="margin-top:2em">Policy</h3>
+  <h3 id="hf-pol-t" tabindex="-1" style="margin-top:2em">Policy</h3>
   <div id="hf-errs" class="hf-errsum" tabindex="-1" hidden></div>
   <section id="hf-pol-unread" class="hf-error" role="alert" hidden>
     <h4 class="hf-status">Policy unreadable</h4>
@@ -858,6 +860,11 @@
     return ApiClient.getPluginConfiguration(PLUGIN).then(renderPolicy, function (r) { renderPolicyUnreadable(r && r.status); });
   }
 
+  // Retry sits in the block a successful read hides: focus moves to the policy heading instead of dropping to the page.
+  function retryPolicy() {
+    return loadPolicy().then(function () { if (page.config) { $('hf-pol-t').focus(); } });
+  }
+
   function save(e) {
     e.preventDefault();
     if (!page.config) { return; }
@@ -882,7 +889,7 @@
   }
 
   $('hf-form').addEventListener('submit', save);
-  $('hf-pol-retry').addEventListener('click', loadPolicy);
+  $('hf-pol-retry').addEventListener('click', retryPolicy);
 
   $('hf-refresh').addEventListener('click', function () { loadSummary(true); });
 

@@ -651,6 +651,16 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void PolicyRetry_LeavesFocusOnThePolicyHeadingOnceRead()
+    {
+        // Retry sits in the block a successful read hides: without a new target, focus drops to the top of the page.
+        Assert.Contains("<h3 id=\"hf-pol-t\" tabindex=\"-1\"", Page(), StringComparison.Ordinal);
+        Assert.Equal("{ return loadPolicy().then(function () { if (page.config) { $('hf-pol-t').focus(); } }); }", Function("retryPolicy"));
+        Assert.Contains("$('hf-pol-retry').addEventListener('click', retryPolicy);", Script(), StringComparison.Ordinal);
+        Assert.Contains("#HealfinConfigPage #hf-pol-t:focus-visible{outline:2px solid currentColor", Style(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Policy_ChecklistControlsAreSwitches()
     {
         var page = Page();
