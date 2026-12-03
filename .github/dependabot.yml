@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    ignore:
+      # Pinned to the exact Jellyfin server version the plugin targets: they move with Jellyfin, by hand.
+      - dependency-name: "Jellyfin.*"
+      - dependency-name: "Microsoft.Data.Sqlite*"
