@@ -1,0 +1,49 @@
+name: Bug report
+description: Something isn't working as expected.
+labels: [bug]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening a bug report, check the Troubleshooting table in the README. **Never paste an API key**, and
+        remove library names and paths from what you paste if you would rather keep them private.
+
+  - type: input
+    id: version_healfin
+    attributes:
+      label: Healfin version
+      placeholder: "e.g. 0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: version_jellyfin
+    attributes:
+      label: Jellyfin version and how it runs
+      placeholder: "e.g. 12.4.0 in Docker on Linux"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The probe concerned, its verdict and its reason as the summary shows them.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Jellyfin log lines that mention Healfin
+      render: text
+    validations:
+      required: false

@@ -1,30 +1,76 @@
-# Healfin
+# Healfin - A Jellyfin Plugin
 
-A read-only Jellyfin 12.4 plugin that measures the server's operational health from inside the process and returns
-verdicts an external monitor can read. It never writes to Jellyfin: no database write, no setting change, no item
-change.
+![Jellyfin](https://img.shields.io/badge/Jellyfin-12.4-00a4dc?logo=jellyfin&logoColor=white) ![Issues](https://img.shields.io/github/issues/MorganKryze/Healfin?logo=github&logoColor=white) ![Version](https://img.shields.io/github/v/release/MorganKryze/Healfin?logo=semantic-release&logoColor=white&label=version&color=AA5CC3) ![Last Commit](https://img.shields.io/github/last-commit/MorganKryze/Healfin/main?logo=github&logoColor=white&label=Last%20Updated&color=AA5CC3&cacheSeconds=3600) ![Build](https://img.shields.io/github/actions/workflow/status/MorganKryze/Healfin/build.yml?branch=main&logo=githubactions&logoColor=white&label=build) ![License](https://img.shields.io/github/license/MorganKryze/Healfin?logoColor=white)
 
-## What it checks
+Know your Jellyfin server is healthy before your users tell you it is not. Healfin measures the server from inside the
+process, every night and on demand, and returns verdicts a monitor such as Gatus can read: files that left the
+database, images that disappeared, watched state that dropped, and whether a restart is safe right now.
+
+Healfin is read-only. It never writes to Jellyfin: no database write, no setting change, no item change.
+
+## Features
+
+- 🩺 **One verdict for the whole server** at `GET /Healfin/Summary`: `ok`, `warn`, `fail` or `unknown`, with a reason
+  that names every probe that needs a look. Point your monitor at it.
+- 🚦 **Safe to restart?** The `busy` probe checks scheduled tasks, playback (reported or not, such as a download), the
+  metadata refresh queue and the database WAL, and answers `GO` or `NO-GO`.
+- 🗂️ **Files on disk against the database**: dead items, files no item carries, library roots that went missing.
+- 🖼️ **Image coverage, day by day**: a loss of posters or backdrops stays red for a week unless repaired.
+- 👁️ **Watched state, counted in (user, item) couples**: a drop after a rescan or a rename shows up, a rewatch does not.
+- ✅ **After-upgrade checklist**: plugins that did not load, the version served by default, expected settings.
+- 🌙 **Gentle on the server**: heavy probes run in a night window, only when the server is idle, and a change is only
+  concluded after three identical readings, so a library scan in progress never raises a false alarm.
+- 🎛️ **An admin page** in the dashboard, quiet when everything is fine and loud only on `warn` and `fail`. It follows
+  Jellyfin's theme, light or dark.
+
+## Prerequisites
+
+**Jellyfin 12.4.** Healfin is built for this server version only.
+
+## Installation
+
+Add the Healfin repository in **Dashboard → Plugins → Repositories**:
+
+```plain
+https://raw.githubusercontent.com/MorganKryze/Healfin/main/manifest.json
+```
+
+Then install **Healfin** from the Catalog and restart Jellyfin.
+
+### Manual
+
+Download `Jellyfin.Plugin.Healfin_12.4.zip` from the [latest release](https://github.com/MorganKryze/Healfin/releases/latest),
+unzip it into a `Healfin` folder inside Jellyfin's `plugins` directory, and restart Jellyfin.
+
+## Uninstalling
+
+Uninstall from **Dashboard → Plugins**. Healfin's history stays in `data/healfin/healfin.db` under Jellyfin's data
+folder, and its settings in `plugins/configurations/Jellyfin.Plugin.Healfin.xml`. Delete both to remove everything
+Healfin stored; otherwise a reinstall picks up the history where it left off.
+
+## Using Healfin
+
+Open **Dashboard → Plugins → Healfin**. The header says the global verdict in one line. Probes that need a look come
+first, each with its reason, its age and a **Run** button to measure it again; healthy probes fold into one line. Below,
+the policy: thresholds, the night window, paths to ignore and the checklist controls to run.
+
+### Probes
 
 | Probe | What it tells |
 | --- | --- |
-| `busy` | Whether the server is busy (scheduled tasks, playback, media files held open, metadata refresh queue) and whether a restart is safe now (`restartReady`: `GO` or `NO-GO`) |
+| `busy` | Whether the server is busy, and whether a restart is safe now (`restartReady`: `GO` or `NO-GO`) |
 | `reconcile` | Video files on disk against items in the database: dead items, absent files, unreachable library roots |
-| `images` | Image coverage per library and item type, kept day by day; alerts on lost images |
-| `watched` | Watched state counted in (user, item) couples; alerts on lost watched state |
-| `checklist` | After an upgrade: plugin load state, default version served, expected settings |
+| `images` | Image coverage per library and item type; a loss is measured against the best day of the last 7 |
+| `watched` | Watched state per user and series; detached rows and couples that could never be re-adopted |
+| `checklist` | After an upgrade: plugin load state, GPU readiness, the version served by default, expected settings |
 
-Heavy probes (`reconcile`, `images`, `watched`) only run in a night window (02:00-06:00 by default) and when the server
-is idle. A change is only concluded after three identical readings, so a library scan in progress does not raise a
-false alarm.
-
-## Verdicts
+### Verdicts
 
 Each probe reports `ok`, `warn`, `fail`, `unknown` or `off`. The global `status` is the worst active one, in the order
 `fail` > `warn` > `unknown` > `ok`; `off` never counts. `unknown` is never `ok`: a probe that stopped running, failed or
 was disabled cannot keep the page green. A result older than its freshness window turns `unknown` (`stale`).
 
-## API
+### API
 
 Every route requires an administrator. Jellyfin 12 only accepts `Authorization: MediaBrowser Token="<API key>"`; the
 legacy `X-Emby-Token` header and `?api_key=` are refused.
@@ -36,7 +82,7 @@ legacy `X-Emby-Token` header and `?api_key=` are refused.
 | `GET /Healfin/Checklist` | The after-upgrade checklist, control by control |
 | `POST /Healfin/Probes/{id}/Run` | Measure now. `409` while the server is starting, while a heavy probe runs, or when the server is not idle (heavy probes) |
 
-## Monitoring with Gatus
+### Monitoring with Gatus
 
 Poll the summary from inside your network, with a dedicated API key kept out of version control:
 
@@ -54,11 +100,9 @@ endpoints:
 
 `[STATUS] == 200` also turns red when Healfin failed to load (the route answers `404`). Use
 `[BODY].status == any(ok, warn)` instead to page only on `fail` and `unknown`. The body's `reason` names every probe
-that is not `ok`, worst first.
+that is not `ok`, worst first. A known and accepted warning from the checklist can be turned off in the policy.
 
-Jellyfin API keys are administrator keys: keep the monitor on the internal network and the key in a secret store.
-
-## Before a restart
+### Before a restart
 
 Ask for a fresh measure, never the summary (it can be up to 30 seconds old):
 
@@ -69,6 +113,79 @@ curl -s -X POST "http://jellyfin.example:8096/Healfin/Probes/busy/Run" \
 
 `GO` requires every source to have answered; anything else, including a missing field, means do not restart.
 
+## Privacy and data
+
+- **Healfin stores aggregates only**: counts per library, per item type, per user and series, as internal identifiers.
+  No title, no path and no user name reaches the summary.
+- **Details stay on the server.** Paths of dead items or missing images appear only in the admin detail route and page.
+- **Its own database**, `healfin.db`, keeps the latest results and daily history (400 days by default, 90 for watched
+  counts). Jellyfin's own backup does not include it.
+- **Nothing leaves the server.** Healfin calls no external service; your monitor pulls the summary.
+
+## FAQ
+
+**Does Healfin ever change my library?**
+No. It reads the database through Jellyfin's own connection, never writes to it, and a test in the repository fails
+the build if a writing method is ever called.
+
+**Why is a probe `unknown` right after a restart?**
+Healfin waits for the server to be stable (120 seconds by default) before measuring anything. During that grace period
+every probe reads `starting`.
+
+**A probe says `disabled`. What now?**
+A probe disables itself when it meets something it cannot read (a missing service, an unexpected database schema),
+rather than raise an error into Jellyfin. It stays disabled until Jellyfin restarts. If it disables itself again,
+open an issue with the reason it shows.
+
+**Why does `images` stay red after I deleted some images on purpose?**
+A loss is measured against the best day of the last 7 (the loss window, in the policy). It turns green once the
+window has passed, or as soon as the images come back.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| `401` from the summary | The API key is sent as `X-Emby-Token` or `?api_key=`; use the `Authorization: MediaBrowser Token="…"` header |
+| `403` from the summary | The key or session belongs to a user who is not an administrator |
+| `404` from the summary | Healfin is not loaded: check **Dashboard → Plugins** and Jellyfin's log |
+| `busy` always `NO-GO · unknown media` | The server does not run on Linux: playback that nobody reports cannot be seen there, so `GO` is never given |
+| Heavy probes never run | Outside the night window, or the server is never idle; **Run** measures now when the server is idle |
+
+## More Jellyfin projects
+
+I also make [JellyLinks](https://github.com/MorganKryze/JellyLinks), direct download links for the people you share
+your library with, and [JellyFlare](https://github.com/MorganKryze/JellyFlare), announcements in a banner at the top of
+Jellyfin.
+
+## Project status
+
+Healfin is new and maintained. It runs on Jellyfin 12.4 and is tested against a local Jellyfin 12.4 server with
+synthetic libraries up to 20,000 files.
+
+## Development
+
+```bash
+just build         # Release build
+just test          # xUnit tests
+just package 0.1.0 # the release ZIP, as the CI builds it
+just install 0.1.0 /path/to/jellyfin/plugins   # unpack it into a server's plugins folder
+```
+
+Building needs the .NET 10 SDK. To try a build, `docker/compose.yml` starts a Jellyfin 12.4 server on
+`http://127.0.0.1:8096`: run `just install 0.1.0 docker/dev-config/data/plugins` first, then
+`docker compose -f docker/compose.yml up -d`.
+
+## Security
+
+See [SECURITY.md](.github/SECURITY.md) for what Healfin protects and how to report a vulnerability privately.
+
+## AI Disclosure
+
+Here is how this one was made: C#, a single HTML page, a lot of measuring against a real Jellyfin server, and
+[Claude Code](https://claude.com/claude-code) drafting, reviewing and testing at my side. I set the rules, read the
+reviews and decide what ships; the tests, the CI and the public history are there to keep both of us honest.
+
 ## License
 
-GPLv3, see [LICENSE](LICENSE).
+Free software under [GPL-3.0](LICENSE): use it, modify it, share it. What you redistribute stays under the same
+license, source included. Running it on your own server is not distribution and asks nothing of you.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the plugin ZIP (DLL + meta.json) for Jellyfin 12.4.
+# Builds the plugin ZIP (DLL + meta.json + icon) for Jellyfin 12.4.
 # Usage: scripts/package.sh 0.1.0  →  dist/Jellyfin.Plugin.Healfin_12.4.zip (net10.0, targetAbi 12.4.0.0)
 # CONFIGURATION=Debug builds the fault-injection variant, for a test server only.
 set -euo pipefail
@@ -17,6 +17,7 @@ mkdir -p "$stage"
 dotnet build "$root/Jellyfin.Plugin.Healfin/Healfin.csproj" --configuration "$config" --no-incremental --nologo -v q \
   -p:Version="$full" -p:AssemblyVersion="$full" -p:FileVersion="$full" >&2
 cp "$root/Jellyfin.Plugin.Healfin/bin/$config/net10.0/Jellyfin.Plugin.Healfin.dll" "$stage/" >&2
+cp "$root/assets/icon.png" "$stage/" >&2
 
 # Jellyfin reads these keys case-sensitively (camelCase): PascalCase ones are silently ignored.
 jq -n --arg ver "$full" --arg ts "$(date -u +%Y-%m-%dT%H:%M:%S)" '{
@@ -31,9 +32,10 @@ jq -n --arg ver "$full" --arg ts "$(date -u +%Y-%m-%dT%H:%M:%S)" '{
   targetAbi: "12.4.0.0",
   changelog: "",
   autoUpdate: true,
+  imagePath: "icon.png",
   assemblies: ["Jellyfin.Plugin.Healfin.dll"]
 }' > "$stage/meta.json"
 
-(cd "$stage" && zip -q -X "$zip" Jellyfin.Plugin.Healfin.dll meta.json) >&2
+(cd "$stage" && zip -q -X "$zip" Jellyfin.Plugin.Healfin.dll meta.json icon.png) >&2
 echo "version=$full"
 echo "checksum=$( (md5sum "$zip" 2>/dev/null || md5 -r "$zip") | awk '{print toupper($1)}')"
