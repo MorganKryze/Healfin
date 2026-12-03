@@ -524,15 +524,14 @@ public class ConfigPageTests
     public void SavedPolicy_RedrawsTheIndexAndThresholdLines()
     {
         // Without a redraw, the index and the lines under the probes keep quoting the thresholds just replaced.
-        var script = Regex.Replace(Script(), @"\s+", " ");
-        var start = script.IndexOf("$('hf-form').addEventListener('submit'", StringComparison.Ordinal);
-        Assert.True(start >= 0, "the submit listener is missing");
-        var submit = script[start..script.IndexOf("$('hf-refresh')", start, StringComparison.Ordinal)];
+        // A saved policy is read back from the server, never taken from the form, and a refused one redraws nothing.
+        var submit = Function("save");
         var saved = submit.IndexOf("}).then(function (r) {", StringComparison.Ordinal);
-        var refused = submit.IndexOf("}, function () {", saved, StringComparison.Ordinal);
+        var refused = submit.IndexOf("}, function (r) {", saved, StringComparison.Ordinal);
         Assert.True(saved > 0 && refused > saved, "the save handlers are missing");
-        Assert.Contains("renderPolicy(saved);", submit[saved..refused], StringComparison.Ordinal);
-        Assert.DoesNotContain("renderPolicy(", submit[refused..], StringComparison.Ordinal);
+        Assert.Contains("return loadPolicy();", submit[saved..refused], StringComparison.Ordinal);
+        Assert.DoesNotContain("loadPolicy(", submit[refused..], StringComparison.Ordinal);
+        Assert.Contains("getPluginConfiguration(PLUGIN).then(renderPolicy,", Function("loadPolicy"), StringComparison.Ordinal);
         // renderPolicy is the one place that keeps page.config and redraws the index and the probe rows.
         var policy = Function("renderPolicy");
         Assert.StartsWith("{ page.config = c;", policy, StringComparison.Ordinal);
@@ -582,5 +581,45 @@ public class ConfigPageTests
         {
             Assert.Equal(fields, Fields(rows[id]));
         }
+    }
+
+    [Fact]
+    public void Policy_NeverSendsAnUnreadOrInvalidForm()
+    {
+        var page = Page();
+        Assert.Contains("<form id=\"hf-form\" novalidate>", page);
+        Assert.Contains("Policy unreadable", page);
+        Assert.Contains("Policy not saved", page);
+        Assert.Contains("aria-invalid", page);
+        Assert.Contains("must be at least", page);
+        var save = Function("save");
+        Assert.Contains("if (!page.config) { return; }", save);
+        Assert.Contains("if (errors.length > 0) { renderErrors(errors); return; }", save);
+    }
+
+    [Fact]
+    public void Policy_ChecklistControlsAreSwitches()
+    {
+        var page = Page();
+        Assert.Contains("emby-checkbox", page);
+        foreach (var key in new[] { "plugins", "gpu", "defaultVersion", "clientAddress", "expectedSettings" })
+        {
+            Assert.Contains(key + ":", page);
+        }
+    }
+
+    [Fact]
+    public void Save_TextIsBlackOnTheNativeColor()
+    {
+        Assert.Matches(@"#HealfinConfigPage \.button-submit\{[^}]*color:#000", Style());
+    }
+
+    [Fact]
+    public void Page_NeverOpensADialog()
+    {
+        var script = Script();
+        Assert.DoesNotContain("Dashboard.alert", script);
+        Assert.DoesNotContain("alert(", script);
+        Assert.DoesNotContain("confirm(", script);
     }
 }

@@ -99,6 +99,18 @@
   #HealfinConfigPage .hf-ix-a{grid-area:a;font-weight:700;justify-self:start}
   #HealfinConfigPage .hf-ix-d{grid-area:d;font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   #HealfinConfigPage .hf-ix-s{grid-area:s;justify-self:end;font-size:.875rem}
+  #HealfinConfigPage .hf-errsum{margin:12px 0 20px;padding:16px 20px;border:2px solid #c62828;border-radius:6px}
+  #HealfinConfigPage .hf-errsum:focus{outline:none}
+  #HealfinConfigPage .hf-errsum:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #HealfinConfigPage .hf-errsum h4{margin:0;display:flex;gap:8px;align-items:center;font-size:1.0625rem}
+  #HealfinConfigPage .hf-errsum ul{margin:4px 0 0;padding-left:1.2em}
+  #HealfinConfigPage .hf-errsum .hf-i,#HealfinConfigPage .hf-ferr .hf-i{color:#c62828}
+  #HealfinConfigPage .hf-ferr{display:flex;gap:6px;align-items:flex-start;font-weight:600;font-size:.875rem;margin:6px 0 0}
+  #HealfinConfigPage .hf-ferr .hf-i{margin-top:2px}
+  #HealfinConfigPage input[aria-invalid="true"]{border:2px solid #c62828}
+  #HealfinConfigPage .checkboxContainer{min-height:48px;display:flex;align-items:center;margin:0}
+  /* The native submit color under white text reads 2.9:1; black text on it reads 7.3:1. */
+  #HealfinConfigPage .button-submit{color:#000}
   @media (prefers-reduced-motion:reduce){#HealfinConfigPage *{transition:none;animation:none;scroll-behavior:auto}}
 </style>
 <div class="content-primary">
@@ -120,8 +132,14 @@
   <p class="hf-muted" id="hf-generated"></p>
 
   <h3 style="margin-top:2em">Policy</h3>
+  <div id="hf-errs" class="hf-errsum" tabindex="-1" hidden></div>
+  <section id="hf-pol-unread" class="hf-error" role="alert" hidden>
+    <h4 class="hf-status">Policy unreadable</h4>
+    <p id="hf-pol-why" class="hf-sub"></p>
+    <button is="emby-button" type="button" id="hf-pol-retry" class="hf-btn">Retry</button>
+  </section>
   <ol id="hf-index" class="hf-index" aria-label="Policy sections"></ol>
-  <form id="hf-form">
+  <form id="hf-form" novalidate>
     <fieldset id="hf-sec-schedule">
       <legend>Schedule</legend>
       <div class="hf-grid">
@@ -163,6 +181,7 @@
     </fieldset>
     <fieldset id="hf-sec-checklist">
       <legend><span>After-upgrade checklist</span><span id="hf-st-checklist" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the checklist probe. A control turned off is not checked.</p>
       <div id="hf-checklist-off"></div>
       <label class="inputLabel" for="hf-RelayAddresses">Relay or reverse proxy addresses, one per line</label>
       <textarea id="hf-RelayAddresses" spellcheck="false"></textarea>
@@ -723,6 +742,9 @@
 
   function renderPolicy(c) {
     page.config = c;
+    $('hf-pol-unread').hidden = true;
+    $('hf-form').hidden = false;
+    renderErrors([]);
     // The starting header quotes the grace delay, which only the policy knows.
     if (page.summary) { renderHeader(page.summary); refreshProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
@@ -740,7 +762,7 @@
       input.dataset.control = key;
       input.checked = off.indexOf(key.toLowerCase()) < 0;
       var span = document.createElement('span');
-      span.textContent = 'Check: ' + CONTROLS[key];
+      span.textContent = CONTROLS[key];
       label.appendChild(input);
       label.appendChild(span);
       box.appendChild(label);
@@ -751,27 +773,116 @@
     return $(id).value.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 0; });
   }
 
-  $('hf-form').addEventListener('submit', function (e) {
+  function labelOf(id) {
+    var l = root.querySelector('label[for="' + id + '"]');
+    return l ? l.textContent : id;
+  }
+
+  // Each fault once per field, in page order; Fail from is only compared once both of its fields are valid.
+  function validate() {
+    var errors = [];
+    var bad = {};
+    NUMBERS.forEach(function (k) {
+      var input = $('hf-' + k);
+      var raw = input.value.trim();
+      var n = Number(raw);
+      var min = input.getAttribute('min');
+      var max = input.getAttribute('max');
+      var text = null;
+      if (raw === '') { text = labelOf(input.id) + ' is required.'; } else if (!isFinite(n)) { text = labelOf(input.id) + ' must be a number.'; } else if (!input.hasAttribute('step') && Math.floor(n) !== n) { text = labelOf(input.id) + ' must be a whole number.'; } else if (min !== null && n < Number(min)) { text = labelOf(input.id) + ' must be at least ' + min + '.'; } else if (max !== null && n > Number(max)) { text = labelOf(input.id) + ' must be at most ' + max + '.'; }
+      if (text) { errors.push({ id: input.id, text: text }); bad[k] = true; }
+    });
+    [['ReconcileWarnCount', 'ReconcileFailCount'], ['ImagesWarnLost', 'ImagesFailLost'], ['WatchedWarnLost', 'WatchedFailLost']].forEach(function (pair) {
+      if (bad[pair[0]] || bad[pair[1]]) { return; }
+      if (Number($('hf-' + pair[1]).value) < Number($('hf-' + pair[0]).value)) {
+        errors.push({ id: 'hf-' + pair[1], text: labelOf('hf-' + pair[1]) + ' must be at least ' + labelOf('hf-' + pair[0]) + '.' });
+      }
+    });
+    return errors;
+  }
+
+  // The summary heads the policy and takes focus; items are links (goTo through the delegated listener) or a sentence.
+  function errorSummary(items) {
+    var box = $('hf-errs');
+    box.textContent = '';
+    box.hidden = items.length === 0;
+    if (items.length === 0) { return; }
+    var title = el2(box, 'h4');
+    title.appendChild(icon('fail'));
+    title.appendChild(el('span', null, 'Policy not saved'));
+    var list = el2(box, 'ul');
+    items.forEach(function (item) {
+      var li = el2(list, 'li');
+      if (item.id) {
+        var a = el('a', 'hf-link', item.text);
+        a.setAttribute('href', '#' + item.id);
+        li.appendChild(a);
+      } else {
+        li.textContent = item.text;
+      }
+    });
+    box.focus();
+  }
+
+  // The same sentence under each field at fault, with the fail shape, aria-invalid and aria-describedby.
+  function renderErrors(errors) {
+    Array.prototype.forEach.call(root.querySelectorAll('#hf-form [aria-invalid]'), function (input) {
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('#hf-form .hf-ferr'), function (n) { n.parentNode.removeChild(n); });
+    errors.forEach(function (err) {
+      var input = $(err.id);
+      var line = el('p', 'hf-ferr');
+      line.id = err.id + '-e';
+      line.appendChild(icon('fail'));
+      line.appendChild(el('span', null, err.text));
+      input.parentNode.insertBefore(line, input.nextSibling);
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', line.id);
+    });
+    errorSummary(errors);
+  }
+
+  // Without a policy read from the server, the form would send its blanks over it: it gives way to a Retry.
+  function renderPolicyUnreadable(httpStatus) {
+    page.config = null;
+    renderErrors([]);
+    $('hf-form').hidden = true;
+    renderIndex(null, page.summary);
+    $('hf-pol-why').textContent = 'Healfin could not read its policy (' + (httpStatus ? 'HTTP ' + httpStatus : 'no response') + '); nothing can be saved until it loads.';
+    $('hf-pol-unread').hidden = false;
+  }
+
+  function loadPolicy() {
+    return ApiClient.getPluginConfiguration(PLUGIN).then(renderPolicy, function (r) { renderPolicyUnreadable(r && r.status); });
+  }
+
+  function save(e) {
     e.preventDefault();
+    if (!page.config) { return; }
+    var errors = validate();
+    if (errors.length > 0) { renderErrors(errors); return; }
+    renderErrors([]);
     Dashboard.showLoadingMsg();
-    var saved = null;
     ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
       NUMBERS.forEach(function (k) { c[k] = Number($('hf-' + k).value); });
       LISTS.forEach(function (k) { c[k] = lines('hf-' + k); });
       c.ChecklistOff = Array.prototype.filter.call(root.querySelectorAll('[data-control]'), function (i) { return !i.checked; })
         .map(function (i) { return i.dataset.control; });
-      saved = c;
       return ApiClient.updatePluginConfiguration(PLUGIN, c);
     }).then(function (r) {
       Dashboard.processPluginConfigurationUpdateResult(r);
-      // The index and the lines under the probes quote the policy: they redraw from the one just saved.
-      renderPolicy(saved);
-    }, function () {
+      // The form, the index and the lines under the probes redraw from what the server now holds.
+      return loadPolicy();
+    }, function (r) {
       Dashboard.hideLoadingMsg();
-      Dashboard.alert({ title: 'Healfin', message: 'The policy could not be saved.' });
+      errorSummary([{ id: null, text: 'The policy could not be saved (HTTP ' + ((r && r.status) || 0) + ').' }]);
     });
-    return false;
-  });
+  }
+
+  $('hf-form').addEventListener('submit', save);
+  $('hf-pol-retry').addEventListener('click', loadPolicy);
 
   $('hf-refresh').addEventListener('click', function () { loadSummary(true); });
 
@@ -788,7 +899,7 @@
     if (loading) { return; }
     loading = true;
     Dashboard.showLoadingMsg();
-    Promise.all([ApiClient.getPluginConfiguration(PLUGIN).then(renderPolicy), loadSummary()])
+    Promise.all([loadPolicy(), loadSummary()])
       .then(function () { Dashboard.hideLoadingMsg(); loading = false; }, function () { Dashboard.hideLoadingMsg(); loading = false; });
   }
 
