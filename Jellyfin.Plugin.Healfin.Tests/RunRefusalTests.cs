@@ -47,6 +47,6 @@ public sealed class RunRefusalTests : IDisposable
         Assert.Contains(HealfinController.NotStableBody, page, StringComparison.Ordinal);
         Assert.Contains(HealfinController.BusyBody, page, StringComparison.Ordinal);
         Assert.Contains(HealfinController.NotIdleBody, page, StringComparison.Ordinal);
-        Assert.Contains("disabled", page, StringComparison.Ordinal);
+        Assert.Contains("value.disabled === true", page, StringComparison.Ordinal);
     }
 }

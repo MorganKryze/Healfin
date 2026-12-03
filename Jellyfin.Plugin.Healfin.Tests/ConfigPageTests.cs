@@ -323,9 +323,6 @@ public class ConfigPageTests
             "Not run (HTTP ",
             "Running…",
             "Disabled until Jellyfin restarts.",
-            "aria-disabled",
-            "role",
-            "status",
         })
         {
             Assert.Contains(text, page, StringComparison.Ordinal);
@@ -366,5 +363,29 @@ public class ConfigPageTests
         var probe = label.IndexOf("button.appendChild(el('span', 'hf-sr', ' ' + id));", StringComparison.Ordinal);
         Assert.True(word >= 0, "the visible word is missing");
         Assert.True(probe > word, "the probe name must follow the visible word");
+    }
+
+    [Fact]
+    public void Run_StaysFocusableWhileItsMeasureRuns()
+    {
+        var label = Function("runLabel");
+        Assert.Contains("if (pending[id]) { button.setAttribute('aria-disabled', 'true');", label, StringComparison.Ordinal);
+        Assert.DoesNotContain(".disabled =", label, StringComparison.Ordinal);
+        Assert.DoesNotContain("setAttribute('disabled'", label, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RunNote_IsReadAsAStatus()
+    {
+        Assert.Contains("line.setAttribute('role', 'status');", Function("note"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Run_ReadsADisabledProbeFromTheRefusalBody()
+    {
+        Assert.Contains(
+            "if (value && typeof value === 'object' && value.disabled === true) { return 'Not run: this probe is disabled until Jellyfin restarts.'; }",
+            Function("refusal"),
+            StringComparison.Ordinal);
     }
 }
