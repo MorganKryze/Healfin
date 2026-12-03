@@ -414,4 +414,43 @@ public class ConfigPageTests
         Assert.Contains("return loadSummary(false, why || id + ' measured.')", run, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(run, @"announce\("));
     }
+
+    [Fact]
+    public void PolicyIndex_ListsTheFiveSections()
+    {
+        var page = Page();
+        foreach (var text in new[] { "Policy sections", "Schedule", "Files on disk and database", "Images", "Watched state", "After-upgrade checklist", "No probe" })
+        {
+            Assert.Contains(text, page, StringComparison.Ordinal);
+        }
+
+        foreach (var id in new[] { "schedule", "reconcile", "images", "watched", "checklist" })
+        {
+            Assert.Contains("id=\"hf-sec-" + id + "\"", page, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("Images and watched state", page, StringComparison.Ordinal);
+        var index = Function("renderIndex");
+        Assert.Contains("'#' + target", index, StringComparison.Ordinal);
+        Assert.Contains("sectionState(s, row[2])", index, StringComparison.Ordinal);
+        Assert.Contains("'No probe'", index, StringComparison.Ordinal);
+        Assert.Contains("tag(p ? shown(p) : 'unknown', false)", Function("sectionState"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProbeRows_LinkToThePolicyThatGovernsThem()
+    {
+        var line = Function("thresholdLine");
+        foreach (var text in new[] { "Edit policy", "Policy: warn from", "blocks a restart", "is on", "all 5 checklist controls are off" })
+        {
+            Assert.Contains(text, line, StringComparison.Ordinal);
+        }
+
+        // Nothing is said for a healthy probe, nor before the policy is read.
+        Assert.Contains("if (!c || shown(p) === 'ok' || !SECTIONS[p.id]) { return null; }", line, StringComparison.Ordinal);
+        Assert.Contains("el('span', 'hf-sr', ' for ' + p.id)", line, StringComparison.Ordinal);
+        Assert.Contains("thresholdLine(p, page.config)", Function("probeRow"), StringComparison.Ordinal);
+        Assert.Contains("renderIndex(c, page.summary)", Function("renderPolicy"), StringComparison.Ordinal);
+        Assert.Contains("renderSectionVerdicts(s)", Function("loadSummary"), StringComparison.Ordinal);
+    }
 }

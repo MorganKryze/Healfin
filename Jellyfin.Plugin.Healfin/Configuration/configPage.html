@@ -82,7 +82,20 @@
   #HealfinConfigPage .hf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:0 1.2em}
   #HealfinConfigPage textarea{width:100%;box-sizing:border-box;min-height:5.5em;font-family:monospace;padding:.5em}
   #HealfinConfigPage fieldset{border:1px solid rgba(128,128,128,.3);border-radius:.4em;margin:0 0 1.2em;padding:.6em 1em}
-  #HealfinConfigPage legend{padding:0 .4em;font-weight:600}
+  #HealfinConfigPage legend{padding:0 .4em;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+  #HealfinConfigPage fieldset:focus{outline:none}
+  #HealfinConfigPage fieldset:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #HealfinConfigPage .hf-sec-st{display:inline-flex;align-items:center;gap:8px;font-size:.875rem;font-weight:600}
+  #HealfinConfigPage .hf-sec-p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  #HealfinConfigPage .hf-pol{margin:4px 0 0;max-width:70ch;font-size:.9375rem;opacity:.85;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-link,#HealfinConfigPage .hf-ix-a{color:inherit;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+  #HealfinConfigPage .hf-link:focus-visible,#HealfinConfigPage .hf-ix-a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #HealfinConfigPage .hf-index{list-style:none;margin:12px 0 24px;padding:0;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent)}
+  #HealfinConfigPage .hf-index li{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"a s" "d d";gap:0 12px;padding:4px 0 12px;border-bottom:1px solid color-mix(in srgb,currentColor 25%,transparent);align-items:center}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-index li{grid-template-columns:16rem minmax(0,1fr) 11rem;grid-template-areas:"a d s";padding:4px 0}}
+  #HealfinConfigPage .hf-ix-a{grid-area:a;font-weight:700;justify-self:start}
+  #HealfinConfigPage .hf-ix-d{grid-area:d;font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-ix-s{grid-area:s;justify-self:end;font-size:.875rem}
   @media (prefers-reduced-motion:reduce){#HealfinConfigPage *{transition:none;animation:none;scroll-behavior:auto}}
 </style>
 <div class="content-primary">
@@ -104,8 +117,9 @@
   <p class="hf-muted" id="hf-generated"></p>
 
   <h3 style="margin-top:2em">Policy</h3>
+  <ol id="hf-index" class="hf-index" aria-label="Policy sections"></ol>
   <form id="hf-form">
-    <fieldset>
+    <fieldset id="hf-sec-schedule">
       <legend>Schedule</legend>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-GraceSeconds">Grace after start (s)</label><input is="emby-input" type="number" id="hf-GraceSeconds" min="0" max="3600" required></div>
@@ -116,8 +130,8 @@
         <div class="inputContainer"><label class="inputLabel" for="hf-WalNoGoMegabytes">WAL size that blocks a restart (MiB)</label><input is="emby-input" type="number" id="hf-WalNoGoMegabytes" min="1" required></div>
       </div>
     </fieldset>
-    <fieldset>
-      <legend>Files on disk ↔ database</legend>
+    <fieldset id="hf-sec-reconcile">
+      <legend><span>Files on disk and database</span><span id="hf-st-reconcile" class="hf-sec-st"></span></legend>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileWarnCount">Warn from (files)</label><input is="emby-input" type="number" id="hf-ReconcileWarnCount" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileFailCount">Fail from (files)</label><input is="emby-input" type="number" id="hf-ReconcileFailCount" min="1" required></div>
@@ -127,20 +141,25 @@
       <label class="inputLabel" for="hf-ReconcileIgnore">Ignored paths, one glob per line (e.g. */sample/*)</label>
       <textarea id="hf-ReconcileIgnore" spellcheck="false"></textarea>
     </fieldset>
-    <fieldset>
-      <legend>Images and watched state</legend>
+    <fieldset id="hf-sec-images">
+      <legend><span>Images</span><span id="hf-st-images" class="hf-sec-st"></span></legend>
       <div class="hf-grid">
-        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesWarnLost">Images: warn from (lost)</label><input is="emby-input" type="number" id="hf-ImagesWarnLost" min="1" required></div>
-        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailLost">Images: fail from (lost)</label><input is="emby-input" type="number" id="hf-ImagesFailLost" min="1" required></div>
-        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailPoints">Images: fail from (coverage points)</label><input is="emby-input" type="number" id="hf-ImagesFailPoints" min="0" max="100" step="0.1" required></div>
-        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedWarnLost">Watched: warn from (couples)</label><input is="emby-input" type="number" id="hf-WatchedWarnLost" min="1" required></div>
-        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailLost">Watched: fail from (couples)</label><input is="emby-input" type="number" id="hf-WatchedFailLost" min="1" required></div>
-        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailPercent">Watched: fail from (%)</label><input is="emby-input" type="number" id="hf-WatchedFailPercent" min="0" max="100" step="0.1" required></div>
-        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedRetentionDays">Watched counts kept (days)</label><input is="emby-input" type="number" id="hf-WatchedRetentionDays" min="1" max="3650" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesWarnLost">Warn from (lost)</label><input is="emby-input" type="number" id="hf-ImagesWarnLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailLost">Fail from (lost)</label><input is="emby-input" type="number" id="hf-ImagesFailLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailPoints">Fail from (coverage points)</label><input is="emby-input" type="number" id="hf-ImagesFailPoints" min="0" max="100" step="0.1" required></div>
       </div>
     </fieldset>
-    <fieldset>
-      <legend>After-upgrade checklist</legend>
+    <fieldset id="hf-sec-watched">
+      <legend><span>Watched state</span><span id="hf-st-watched" class="hf-sec-st"></span></legend>
+      <div class="hf-grid">
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedWarnLost">Warn from (couples)</label><input is="emby-input" type="number" id="hf-WatchedWarnLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailLost">Fail from (couples)</label><input is="emby-input" type="number" id="hf-WatchedFailLost" min="1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailPercent">Fail from (%)</label><input is="emby-input" type="number" id="hf-WatchedFailPercent" min="0" max="100" step="0.1" required></div>
+        <div class="inputContainer"><label class="inputLabel" for="hf-WatchedRetentionDays">Counts kept (days)</label><input is="emby-input" type="number" id="hf-WatchedRetentionDays" min="1" max="3650" required></div>
+      </div>
+    </fieldset>
+    <fieldset id="hf-sec-checklist">
+      <legend><span>After-upgrade checklist</span><span id="hf-st-checklist" class="hf-sec-st"></span></legend>
       <div id="hf-checklist-off"></div>
       <label class="inputLabel" for="hf-RelayAddresses">Relay or reverse proxy addresses, one per line</label>
       <textarea id="hf-RelayAddresses" spellcheck="false"></textarea>
@@ -176,6 +195,8 @@
       ['path', { d: 'M4.8 15.2L15.2 4.8', 'stroke-width': '2', 'stroke-linecap': 'round' }]]
   };
   var CONTROLS = { plugins: 'Plugin load state', gpu: 'GPU', defaultVersion: 'Version served by default', clientAddress: 'Real client addresses', expectedSettings: 'Expected settings' };
+  // The policy each probe is judged by; busy has no section of its own, only the WAL field of Schedule.
+  var SECTIONS = { busy: 'hf-WalNoGoMegabytes', reconcile: 'hf-sec-reconcile', images: 'hf-sec-images', watched: 'hf-sec-watched', checklist: 'hf-sec-checklist' };
   var root = document.getElementById('HealfinConfigPage');
   var page = { summary: null, config: null, notes: {}, open: {}, lastTitle: '' };
   // Probes whose measure is under way: a second activation is ignored until it ends.
@@ -403,10 +424,103 @@
     age.className = 'hf-age';
     line.appendChild(age);
     reasonLines(p).forEach(function (text) { body.appendChild(el('p', 'hf-why', text)); });
+    var policy = thresholdLine(p, page.config);
+    if (policy) { body.appendChild(policy); }
     if (page.notes[p.id]) { body.appendChild(note(page.notes[p.id])); }
     var action = el2(row, 'div', 'hf-a');
     if (!noRun) { action.appendChild(runButton(p)); }
     return row;
+  }
+
+  function count(n, one, many) { return n + ' ' + plural(Number(n), one, many); }
+
+  // The controls the checklist probe still checks, by their labels.
+  function controlsOn(c) {
+    var off = (c.ChecklistOff || []).map(function (x) { return String(x).toLowerCase(); });
+    return Object.keys(CONTROLS).filter(function (k) { return off.indexOf(k.toLowerCase()) < 0; })
+      .map(function (k) { return CONTROLS[k]; });
+  }
+
+  function quoted(labels) {
+    var q = labels.map(function (l) { return '\u201c' + l + '\u201d'; });
+    return q.length < 2 ? q.join('') : q.slice(0, -1).join(', ') + ' and ' + q[q.length - 1];
+  }
+
+  // The threshold a probe that needs a look is judged by, read from the loaded policy, with a link to edit it.
+  function thresholdLine(p, c) {
+    if (!c || shown(p) === 'ok' || !SECTIONS[p.id]) { return null; }
+    var text;
+    if (p.id === 'images') {
+      text = 'Policy: warn from ' + count(c.ImagesWarnLost, 'lost image', 'lost images') + '; fail from ' + c.ImagesFailLost + ' lost or ' + c.ImagesFailPoints + ' coverage points.';
+    } else if (p.id === 'reconcile') {
+      text = 'Policy: warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + '; fail from ' + c.ReconcileFailCount + ' files or ' + c.ReconcileFailPercent + ' %.';
+    } else if (p.id === 'watched') {
+      text = 'Policy: warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + '; fail from ' + c.WatchedFailLost + ' couples or ' + c.WatchedFailPercent + ' %.';
+    } else if (p.id === 'busy') {
+      text = 'Policy: a WAL of ' + c.WalNoGoMegabytes + ' MiB blocks a restart.';
+    } else {
+      var on = controlsOn(c);
+      text = on.length === 0 ? 'Policy: all 5 checklist controls are off.'
+        : on.length === 1 ? 'Policy: the control ' + quoted(on) + ' is on.'
+          : 'Policy: the controls ' + quoted(on) + ' are on.';
+    }
+    var line = el('p', 'hf-pol', text + ' ');
+    var a = el('a', 'hf-link', 'Edit policy');
+    a.setAttribute('href', '#' + SECTIONS[p.id]);
+    a.appendChild(el('span', 'hf-sr', ' for ' + p.id));
+    line.appendChild(a);
+    return line;
+  }
+
+  function probeById(s, id) {
+    return s ? (s.probes || []).filter(function (p) { return p.id === id; })[0] : null;
+  }
+
+  // Shape and word of the governed probe, never filled: the one filled label belongs to the probe row.
+  function sectionState(s, id) {
+    var p = probeById(s, id);
+    var box = el('span', 'hf-sec-st');
+    if (!s) { return box; }
+    box.appendChild(tag(p ? shown(p) : 'unknown', false));
+    box.appendChild(el('span', 'hf-sec-p', id));
+    return box;
+  }
+
+  function renderSectionVerdicts(s) {
+    ['reconcile', 'images', 'watched', 'checklist'].forEach(function (id) {
+      var slot = $('hf-st-' + id);
+      slot.textContent = '';
+      slot.appendChild(sectionState(s, id));
+    });
+  }
+
+  function hour(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+
+  // Five lines that open the policy: each section, its current values and the verdict of the probe it governs.
+  function renderIndex(c, s) {
+    var list = $('hf-index');
+    list.textContent = '';
+    if (!c) { return; }
+    var on = controlsOn(c).length;
+    var relays = (c.RelayAddresses || []).length;
+    [['schedule', 'Schedule', null, 'Grace ' + c.GraceSeconds + ' s \u00b7 night window ' + hour(c.WindowStartHour) + ' to ' + hour(c.WindowEndHour) + ' \u00b7 loss window ' + count(c.LossWindowDays, 'day', 'days')],
+      ['reconcile', 'Files on disk and database', 'reconcile', 'Warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + ' \u00b7 fail from ' + c.ReconcileFailCount + ' or ' + c.ReconcileFailPercent + ' % \u00b7 ' + count((c.ReconcileIgnore || []).length, 'ignored glob', 'ignored globs')],
+      ['images', 'Images', 'images', 'Warn from ' + c.ImagesWarnLost + ' lost \u00b7 fail from ' + c.ImagesFailLost + ' or ' + c.ImagesFailPoints + ' points'],
+      ['watched', 'Watched state', 'watched', 'Warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + ' \u00b7 fail from ' + c.WatchedFailLost + ' or ' + c.WatchedFailPercent + ' %'],
+      ['checklist', 'After-upgrade checklist', 'checklist', on + ' of 5 controls on \u00b7 ' + count(relays, 'relay', 'relays') + ' \u00b7 ' + count((c.ExpectedSettings || []).length, 'rule', 'rules')]
+    ].forEach(function (row) {
+      var target = 'hf-sec-' + row[0];
+      var li = el2(list, 'li');
+      var a = el('a', 'hf-ix-a', row[1]);
+      a.setAttribute('href', '#' + target);
+      li.appendChild(a);
+      li.appendChild(document.createTextNode(' '));
+      var state = row[2] ? sectionState(s, row[2]) : el('span', 'hf-sec-st', 'No probe');
+      state.className += ' hf-ix-s';
+      li.appendChild(state);
+      li.appendChild(document.createTextNode(' '));
+      li.appendChild(el('span', 'hf-ix-d', row[3]));
+    });
   }
 
   // A sentence under the row, kept in page.notes so a re-render does not lose it. A refusal carries the unknown shape.
@@ -536,9 +650,13 @@
     return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(function (s) {
       page.summary = s;
       refreshProbes(s);
+      renderSectionVerdicts(s);
+      renderIndex(page.config, s);
       return renderHeader(s);
     }, function (r) {
       page.summary = null;
+      renderSectionVerdicts(null);
+      renderIndex(page.config, null);
       return renderUnreadable(r && r.status);
     }).then(function (title) {
       var changed = always === true || title !== page.lastTitle;
@@ -606,6 +724,7 @@
     if (page.summary) { renderHeader(page.summary); refreshProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
     LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
+    renderIndex(c, page.summary);
     var box = $('hf-checklist-off');
     box.textContent = '';
     var off = (c.ChecklistOff || []).map(function (x) { return x.toLowerCase(); });
