@@ -357,4 +357,14 @@ public class ConfigPageTests
             Function("refusal"),
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Run_NamesItsProbeAfterItsVisibleWord()
+    {
+        var label = Function("runLabel");
+        var word = label.IndexOf("button.appendChild(document.createTextNode(pending[id] ? 'Running…' : 'Run'));", StringComparison.Ordinal);
+        var probe = label.IndexOf("button.appendChild(el('span', 'hf-sr', ' ' + id));", StringComparison.Ordinal);
+        Assert.True(word >= 0, "the visible word is missing");
+        Assert.True(probe > word, "the probe name must follow the visible word");
+    }
 }
