@@ -685,6 +685,16 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void BannerButtons_SitOnTheBannerColor()
+    {
+        // A transparent button lets contrast checkers pair its white text with the page behind the banner; an opaque
+        // fill in the banner's own color makes the measured pair the one on screen.
+        var css = Style();
+        Assert.Matches(@"#HealfinConfigPage \.hf-band-fail \.hf-btn\{[^}]*background:#c62828", css);
+        Assert.Matches(@"#HealfinConfigPage \.hf-band-warn \.hf-btn\{[^}]*background:#f0ad4e", css);
+    }
+
+    [Fact]
     public void Page_NeverOpensADialog()
     {
         var script = Script();
