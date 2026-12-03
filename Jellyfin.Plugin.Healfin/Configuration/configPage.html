@@ -66,7 +66,7 @@
   #HealfinConfigPage .hf-fold summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
   #HealfinConfigPage .hf-fold-l{display:flex;gap:10px;align-items:flex-start}
   #HealfinConfigPage .hf-fold-l>.hf-i{margin-top:3px}
-  #HealfinConfigPage .hf-fold-l b{margin-right:8px}
+  #HealfinConfigPage .hf-fold-l b{margin-right:4px}
   #HealfinConfigPage .hf-fold-n{opacity:.8;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9375rem;overflow-wrap:anywhere}
   #HealfinConfigPage .hf-fold[open] .hf-fold-n{display:none}
   #HealfinConfigPage .hf-fold-r{display:flex;align-items:center;gap:8px;font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums}
@@ -428,11 +428,14 @@
     box.open = page.open[kind] === true;
     box.addEventListener('toggle', function () { page.open[kind] = box.open; });
     var summary = el2(box, 'summary');
+    // Spaces as text: margins and flex gaps part the words on screen only, a screen reader would join them.
     var left = el2(summary, 'span', 'hf-fold-l');
     left.appendChild(icon(kind === 'ok' ? 'ok' : 'unknown'));
     var text = el2(left, 'span');
     text.appendChild(el('b', null, label));
+    text.appendChild(document.createTextNode(' '));
     text.appendChild(el('span', 'hf-fold-n', probes.map(function (p) { return p.id; }).join(', ')));
+    summary.appendChild(document.createTextNode(' '));
     var right = el2(summary, 'span', 'hf-fold-r');
     right.appendChild(document.createTextNode(detail));
     right.appendChild(chevron());

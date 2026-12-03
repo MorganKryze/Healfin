@@ -247,6 +247,18 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void Fold_SummaryKeepsItsWordsApartForScreenReaders()
+    {
+        // Margins and flex gaps separate the parts on screen only: a screen reader joins them without a text space.
+        var fold = Function("fold");
+        Assert.Contains(
+            "text.appendChild(el('b', null, label)); text.appendChild(document.createTextNode(' ')); text.appendChild(el('span', 'hf-fold-n',",
+            fold,
+            StringComparison.Ordinal);
+        Assert.Contains("summary.appendChild(document.createTextNode(' ')); var right = el2(summary, 'span', 'hf-fold-r');", fold, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProbeList_SortsWorstFirstThenByName()
     {
         Assert.Contains("return rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);", Function("renderProbes"), StringComparison.Ordinal);
