@@ -173,4 +173,13 @@ public class ConfigPageTests
         Assert.Contains("scrollIntoView(", goTo, StringComparison.Ordinal);
         Assert.Contains(".focus(", goTo, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ShownVerdict_ReadsStaleOrDisabledProbesAsUnknown()
+    {
+        var body = Function("shown");
+        Assert.StartsWith("{ if (p.stale || p.disabled) { return 'unknown'; }", body, StringComparison.Ordinal);
+        // Any other status the server might send also reads as unknown, never as itself.
+        Assert.Contains("VERDICTS.indexOf(p.status) >= 0 ? p.status : 'unknown'", body, StringComparison.Ordinal);
+    }
 }
