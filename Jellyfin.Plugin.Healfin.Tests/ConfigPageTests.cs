@@ -453,4 +453,48 @@ public class ConfigPageTests
         Assert.Contains("renderIndex(c, page.summary)", Function("renderPolicy"), StringComparison.Ordinal);
         Assert.Contains("renderSectionVerdicts(s)", Function("loadSummary"), StringComparison.Ordinal);
     }
+
+    private static string[] Fields(string code) =>
+        Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
+
+    [Fact]
+    public void ThresholdLines_QuoteTheFieldsOfTheirOwnProbe()
+    {
+        // A line that quoted another section's value would state a threshold the probe is not judged by.
+        var expected = new Dictionary<string, string[]>
+        {
+            ["images"] = ["ImagesFailLost", "ImagesFailPoints", "ImagesWarnLost"],
+            ["reconcile"] = ["ReconcileFailCount", "ReconcileFailPercent", "ReconcileWarnCount"],
+            ["watched"] = ["WatchedFailLost", "WatchedFailPercent", "WatchedWarnLost"],
+            ["busy"] = ["WalNoGoMegabytes"],
+        };
+        var branches = Regex.Matches(Function("thresholdLine"), @"p\.id === '(?<id>\w+)'\) \{ (?<body>[^{}]*) \}")
+            .ToDictionary(m => m.Groups["id"].Value, m => m.Groups["body"].Value);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), branches.Keys.Order(StringComparer.Ordinal));
+        foreach (var (id, fields) in expected)
+        {
+            Assert.Equal(fields, Fields(branches[id]));
+        }
+    }
+
+    [Fact]
+    public void PolicyIndex_QuotesTheFieldsOfEachSection()
+    {
+        var expected = new Dictionary<string, string[]>
+        {
+            ["schedule"] = ["GraceSeconds", "LossWindowDays", "WindowEndHour", "WindowStartHour"],
+            ["reconcile"] = ["ReconcileFailCount", "ReconcileFailPercent", "ReconcileIgnore", "ReconcileWarnCount"],
+            ["images"] = ["ImagesFailLost", "ImagesFailPoints", "ImagesWarnLost"],
+            ["watched"] = ["WatchedFailLost", "WatchedFailPercent", "WatchedWarnLost"],
+            ["checklist"] = ["ExpectedSettings"],
+        };
+        // One row per section: ['id', 'Label', probe or null, values], up to the next row or the end of the list.
+        var rows = Regex.Matches(Function("renderIndex"), @"\['(?<id>\w+)', '[^']*', (?:'\w+'|null), (?<values>.*?)\](?=, \['| \]\.forEach)")
+            .ToDictionary(m => m.Groups["id"].Value, m => m.Groups["values"].Value);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), rows.Keys.Order(StringComparer.Ordinal));
+        foreach (var (id, fields) in expected)
+        {
+            Assert.Equal(fields, Fields(rows[id]));
+        }
+    }
 }
