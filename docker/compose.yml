@@ -1,0 +1,17 @@
+# A local Jellyfin 12.4 for trying a Healfin build: `just install 0.1.0 docker/dev-config/data/plugins`, then
+# `docker compose -f docker/compose.yml up -d` and open http://127.0.0.1:8096. Put test videos in docker/media/.
+services:
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls61
+    container_name: healfin-dev
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+    ports:
+      - "127.0.0.1:8096:8096"
+    volumes:
+      - ./dev-config:/config
+      - ./dev-cache:/cache
+      - ./media:/data/media:ro
+    restart: unless-stopped
