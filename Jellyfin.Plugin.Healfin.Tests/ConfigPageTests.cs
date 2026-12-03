@@ -598,6 +598,30 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void PolicyCheck_KeepsEachFieldInItsBoundsAndFailFromAtLeastWarnFrom()
+    {
+        // A flipped comparison would refuse every ordinary policy (Warn 1, Fail 100) and let an inverted one through.
+        var check = Function("validate");
+        Assert.Contains("if (raw === '') { text = labelOf(input.id) + ' is required.'; }", check, StringComparison.Ordinal);
+        Assert.Contains("else if (!isFinite(n)) { text = labelOf(input.id) + ' must be a number.'; }", check, StringComparison.Ordinal);
+        Assert.Contains(
+            "else if (!input.hasAttribute('step') && Math.floor(n) !== n) { text = labelOf(input.id) + ' must be a whole number.'; }",
+            check,
+            StringComparison.Ordinal);
+        Assert.Contains("else if (min !== null && n < Number(min)) { text = labelOf(input.id) + ' must be at least ' + min + '.'; }", check, StringComparison.Ordinal);
+        Assert.Contains("else if (max !== null && n > Number(max)) { text = labelOf(input.id) + ' must be at most ' + max + '.'; }", check, StringComparison.Ordinal);
+        Assert.Contains(
+            "[['ReconcileWarnCount', 'ReconcileFailCount'], ['ImagesWarnLost', 'ImagesFailLost'], ['WatchedWarnLost', 'WatchedFailLost']].forEach(",
+            check,
+            StringComparison.Ordinal);
+        Assert.Contains("if (bad[pair[0]] || bad[pair[1]]) { return; }", check, StringComparison.Ordinal);
+        Assert.Contains(
+            "if (Number($('hf-' + pair[1]).value) < Number($('hf-' + pair[0]).value)) { errors.push({ id: 'hf-' + pair[1], text: labelOf('hf-' + pair[1]) + ' must be at least ' + labelOf('hf-' + pair[0]) + '.' }); }",
+            check,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Policy_ChecklistControlsAreSwitches()
     {
         var page = Page();
