@@ -261,6 +261,17 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void Age_ReadsAsTimeAgo()
+    {
+        Assert.Contains("var rel = s < 60 ? 'just now' : short(s) + ' ago';", Function("relTime"), StringComparison.Ordinal);
+        Assert.Contains("return 'Measured ' + (lo === hi ? hi : lo + ' to ' + hi) + ' ago';", Function("ageSpan"), StringComparison.Ordinal);
+        Assert.Equal(
+            "{ return s < 60 ? '<1m' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd'; }",
+            Function("short"));
+        Assert.Equal("{ return Math.max(0, (Date.now() - date.getTime()) / 1000); }", Function("secondsSince"));
+    }
+
+    [Fact]
     public void ProbeList_SplitsOnlyChecklistReasons()
     {
         Assert.Contains("return p.id === 'checklist' ? reason.split('; ') : [reason];", Function("reasonLines"), StringComparison.Ordinal);
