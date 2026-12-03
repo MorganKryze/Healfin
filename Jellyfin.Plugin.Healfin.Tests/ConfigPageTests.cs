@@ -1,0 +1,118 @@
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace Jellyfin.Plugin.Healfin.Tests;
+
+/// <summary>
+/// Reads the embedded admin page as the server serves it and pins its hygiene and its labels: the page has no JS test
+/// bench, so what the markup and script must and must not contain is checked here.
+/// </summary>
+public class ConfigPageTests
+{
+    private const string PageResource = "Jellyfin.Plugin.Healfin.Configuration.configPage.html";
+
+    private static string Page()
+    {
+        using var stream = typeof(Plugin).Assembly.GetManifestResourceStream(PageResource)
+            ?? throw new InvalidOperationException(PageResource + " is not embedded");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private static string Between(string text, string open, string close)
+    {
+        var start = text.IndexOf(open, StringComparison.Ordinal);
+        Assert.True(start >= 0, open + " is missing");
+        start = text.IndexOf('>', start) + 1;
+        var end = text.IndexOf(close, start, StringComparison.Ordinal);
+        Assert.True(end > start, close + " is missing");
+        return text[start..end];
+    }
+
+    private static string Style() => Between(Page(), "<style", "</style>");
+
+    private static string Script() => Between(Page(), "<script", "</script>");
+
+    [Fact]
+    public void Page_KeepsItsStyleInsideThePage_WithEverySelectorScoped()
+    {
+        var page = Page();
+        var open = page.IndexOf("<div id=\"HealfinConfigPage\"", StringComparison.Ordinal);
+        Assert.True(open >= 0);
+        var style = page.IndexOf("<style", StringComparison.Ordinal);
+        Assert.True(style > open, "the style must sit inside the page div");
+        Assert.Equal(-1, page.IndexOf("<style", style + 1, StringComparison.Ordinal));
+
+        var css = Regex.Replace(Style(), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+        var unscoped = new List<string>();
+        var prelude = 0;
+        for (var i = 0; i < css.Length; i++)
+        {
+            if (css[i] == '}' || css[i] == ';')
+            {
+                prelude = i + 1;
+            }
+            else if (css[i] == '{')
+            {
+                var head = css[prelude..i].Trim();
+                prelude = i + 1;
+                if (head.StartsWith("@media", StringComparison.Ordinal) || head.StartsWith("@container", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                unscoped.AddRange(head.Split(',').Select(s => s.Trim())
+                    .Where(s => !s.StartsWith("#HealfinConfigPage", StringComparison.Ordinal)));
+            }
+        }
+
+        Assert.Empty(unscoped);
+    }
+
+    [Fact]
+    public void Page_LoadsNoExternalAsset()
+    {
+        var page = Page();
+        Assert.DoesNotContain("<link", page, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("src=", page, StringComparison.OrdinalIgnoreCase);
+        // Case-sensitive: CSS writes url( in lower case, while ApiClient.getUrl( is legitimate script.
+        Assert.DoesNotContain("url(", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("@import", page, StringComparison.OrdinalIgnoreCase);
+        var http = Regex.Matches(page, "https?:[^\"'\\s]*", RegexOptions.IgnoreCase).Select(m => m.Value).Distinct();
+        Assert.All(http, h => Assert.Equal("http://www.w3.org/2000/svg", h));
+    }
+
+    [Fact]
+    public void Page_InsertsServerValuesAsTextOnly()
+    {
+        var page = Page();
+        foreach (var sink in new[] { "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function" })
+        {
+            Assert.DoesNotContain(sink, page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Page_ScriptStaysEs5()
+    {
+        var script = Script();
+        foreach (var modern in new[] { "=>", "let ", "const ", "`", "class " })
+        {
+            Assert.DoesNotContain(modern, script, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Header_NamesEveryGlobalState()
+    {
+        var page = Page();
+        foreach (var label in new[]
+                 {
+                     "need a look", "probes ok", "Summary unreadable (HTTP ", "Dashboard, Logs", "Starting",
+                     "Not stable yet", "Stable since", "Updated", "hf-live", "role", "alert",
+                 })
+        {
+            Assert.Contains(label, page, StringComparison.Ordinal);
+        }
+    }
+}

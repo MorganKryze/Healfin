@@ -4,38 +4,76 @@
 <body>
 <div id="HealfinConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
 <style>
-  #HealfinConfigPage .hf-status{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4em 1em;margin:.5em 0 1em}
-  #HealfinConfigPage .hf-badge{display:inline-block;min-width:4.5em;padding:.15em .6em;border-radius:1em;font-weight:600;text-align:center;text-transform:uppercase;font-size:.85em;border:1px solid currentColor}
-  #HealfinConfigPage .hf-ok{color:#5cb85c}
-  #HealfinConfigPage .hf-warn{color:#f0ad4e}
-  #HealfinConfigPage .hf-fail{color:#e05555}
-  #HealfinConfigPage .hf-unknown{color:#9aa0a6}
-  #HealfinConfigPage .hf-off{color:#9aa0a6;opacity:.7}
-  #HealfinConfigPage .hf-table{width:100%;border-collapse:collapse;margin-bottom:1.5em}
+  #HealfinConfigPage{container:hfp/inline-size}
+  #HealfinConfigPage .content-primary{padding:0 16px 40px;max-width:1040px}
+  @container hfp (min-width:700px){#HealfinConfigPage .content-primary{padding:0 40px 56px}}
+  #HealfinConfigPage .hf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #HealfinConfigPage .hf-i{width:18px;height:18px;flex:none}
+  #HealfinConfigPage .hf-tag{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 10px 4px 8px;border-radius:4px;font-weight:700;font-size:.9375rem;line-height:1;border:1px solid transparent;white-space:nowrap}
+  #HealfinConfigPage .hf-tag-lg{min-height:36px;font-size:1.0625rem;padding:6px 14px 6px 10px}
+  #HealfinConfigPage .hf-tag-lg .hf-i{width:22px;height:22px}
+  #HealfinConfigPage .hf-fail{background:#c62828;color:#fff}
+  #HealfinConfigPage .hf-warn{background:#f0ad4e;color:#000;border-color:#8a5300}
+  #HealfinConfigPage .hf-unknown,#HealfinConfigPage .hf-off{color:inherit;border-color:currentColor;opacity:.85}
+  #HealfinConfigPage .hf-ok{color:inherit;padding-left:0}
+  #HealfinConfigPage .hf-tag-band{background:transparent;color:inherit;border:2px solid currentColor;opacity:1}
+  #HealfinConfigPage .hf-band{margin:0 -16px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:10px}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-band{margin:0 -40px;padding:28px 40px 30px;gap:12px}}
+  #HealfinConfigPage .hf-band-fail{background:#c62828;color:#fff}
+  #HealfinConfigPage .hf-band-warn{background:#f0ad4e;color:#000;border-bottom:1px solid #8a5300}
+  #HealfinConfigPage .hf-band-unknown{margin:16px 0 0;padding:16px;border:2px dashed currentColor;border-color:color-mix(in srgb,currentColor 65%,transparent);border-radius:6px}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-band-unknown{margin:28px 0 0;padding:24px 28px}}
+  #HealfinConfigPage .hf-band-ok{padding-bottom:8px}
+  #HealfinConfigPage .hf-error{margin:16px 0 0;padding:16px;border:2px solid #c62828;border-radius:6px}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-error{margin:28px 0 0;padding:24px 28px}}
+  #HealfinConfigPage .hf-err-i{color:#c62828;display:inline-flex}
+  #HealfinConfigPage .hf-err-i .hf-i{width:32px;height:32px}
+  #HealfinConfigPage .hf-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  #HealfinConfigPage .hf-status{margin:0;font-size:2rem;line-height:1.15;font-weight:800;letter-spacing:-.015em;overflow-wrap:anywhere}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-status{font-size:2.75rem}}
+  #HealfinConfigPage .hf-error .hf-status{font-size:1.75rem}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-error .hf-status{font-size:2.25rem}}
+  #HealfinConfigPage .hf-status:focus{outline:none}
+  #HealfinConfigPage .hf-sub{margin:0;font-size:1.125rem;max-width:60ch}
+  #HealfinConfigPage .hf-ann{margin:0;display:flex;flex-wrap:wrap;gap:0 22px;font-size:1.0625rem;line-height:1.4}
+  #HealfinConfigPage .hf-ann-g{display:inline-flex;flex-wrap:wrap;align-items:center}
+  #HealfinConfigPage .hf-ann-g b{margin:0 8px 0 6px}
+  #HealfinConfigPage .hf-ann-g .hf-i{width:20px;height:20px}
+  #HealfinConfigPage .hf-ann-a{color:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin-right:10px}
+  #HealfinConfigPage .hf-metatext{margin:0;font-size:.875rem;font-variant-numeric:tabular-nums}
+  #HealfinConfigPage .hf-band-ok .hf-metatext,#HealfinConfigPage .hf-band-unknown .hf-metatext,#HealfinConfigPage .hf-error .hf-metatext{opacity:.8}
+  #HealfinConfigPage .hf-metatext>span{white-space:nowrap}
+  #HealfinConfigPage .hf-dot{margin:0 .5em}
+  #HealfinConfigPage .hf-btn{min-height:44px;min-width:44px;margin:0;padding:0 18px;border-radius:4px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:600;font-size:.9375rem;cursor:pointer}
+  #HealfinConfigPage .hf-band-fail .hf-btn,#HealfinConfigPage .hf-band-warn .hf-btn{border-width:2px}
+  #HealfinConfigPage .hf-btn:focus-visible,#HealfinConfigPage .hf-ann-a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #HealfinConfigPage .hf-table{width:100%;border-collapse:collapse;margin:1.5em 0}
   #HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{text-align:left;padding:.5em .6em;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
   #HealfinConfigPage .hf-table td.hf-reason{overflow-wrap:anywhere}
-  #HealfinConfigPage .hf-muted{opacity:.7;font-size:.9em}
+  #HealfinConfigPage .hf-muted{opacity:.8;font-size:.9em}
   #HealfinConfigPage .hf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:0 1.2em}
   #HealfinConfigPage textarea{width:100%;box-sizing:border-box;min-height:5.5em;font-family:monospace;padding:.5em}
   #HealfinConfigPage fieldset{border:1px solid rgba(128,128,128,.3);border-radius:.4em;margin:0 0 1.2em;padding:.6em 1em}
   #HealfinConfigPage legend{padding:0 .4em;font-weight:600}
   @media (max-width:40em){#HealfinConfigPage .hf-hide-narrow{display:none}}
+  @media (prefers-reduced-motion:reduce){#HealfinConfigPage *{transition:none;animation:none;scroll-behavior:auto}}
 </style>
 <div class="content-primary">
-  <h2>Healfin</h2>
+  <section id="hf-head" class="hf-band hf-band-unknown" aria-labelledby="hf-title">
+    <div class="hf-top"><span id="hf-state"></span><button is="emby-button" type="button" id="hf-refresh" class="hf-btn">Refresh</button></div>
+    <h2 id="hf-title" class="hf-status" tabindex="-1">Healfin</h2>
+    <p id="hf-sub" class="hf-sub"></p>
+    <p id="hf-ann" class="hf-ann"></p>
+    <p id="hf-meta" class="hf-metatext"></p>
+  </section>
+  <div id="hf-live" class="hf-sr" aria-live="polite"></div>
   <p class="hf-muted">Read-only health checks. Healfin never writes to Jellyfin: this page only edits Healfin's own policy.</p>
 
-  <h3>Status</h3>
-  <div class="hf-status" aria-live="polite">
-    <span id="hf-global" class="hf-badge hf-unknown">…</span>
-    <span id="hf-reason"></span>
-  </div>
   <table class="hf-table">
     <caption class="hf-muted" id="hf-generated" style="caption-side:bottom;text-align:left"></caption>
     <thead><tr><th scope="col">Probe</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col" class="hf-hide-narrow">Measured</th><th scope="col"><span class="hf-hide-narrow">Action</span></th></tr></thead>
     <tbody id="hf-probes"></tbody>
   </table>
-  <button is="emby-button" type="button" id="hf-refresh" class="raised button-cancel"><span>Refresh</span></button>
 
   <h3 style="margin-top:2em">Policy</h3>
   <form id="hf-form">
@@ -95,71 +133,258 @@
     'ImagesWarnLost', 'ImagesFailLost', 'ImagesFailPoints', 'WatchedWarnLost', 'WatchedFailLost', 'WatchedFailPercent', 'WatchedRetentionDays'];
   var LISTS = ['ReconcileIgnore', 'RelayAddresses', 'ExpectedSettings'];
   var VERDICTS = ['ok', 'warn', 'fail', 'unknown', 'off'];
+  var WORDS = { ok: 'Ok', warn: 'Warn', fail: 'Fail', unknown: 'Unknown', off: 'Off' };
+  var SVG = 'http://www.w3.org/2000/svg';
+  // Each verdict has its own shape, so the state never rests on color alone. Constant attributes only.
+  var SHAPES = {
+    ok: [['path', { d: 'M4 10.5l4 4 8-9', fill: 'none', 'stroke-width': '2.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]],
+    warn: [['path', { d: 'M10 2.5l8.2 14.5H1.8z', fill: 'none', 'stroke-width': '2', 'stroke-linejoin': 'round' }],
+      ['path', { d: 'M10 8v4.2', 'stroke-width': '2.2', 'stroke-linecap': 'round' }],
+      ['circle', { cx: '10', cy: '14.6', r: '1.2', fill: 'currentColor', stroke: 'none' }]],
+    fail: [['path', { d: 'M6.7 2h6.6L18 6.7v6.6L13.3 18H6.7L2 13.3V6.7z', fill: 'none', 'stroke-width': '2', 'stroke-linejoin': 'round' }],
+      ['path', { d: 'M7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6', 'stroke-width': '2.2', 'stroke-linecap': 'round' }]],
+    unknown: [['circle', { cx: '10', cy: '10', r: '7.5', fill: 'none', 'stroke-width': '2.2', 'stroke-dasharray': '2.6 3' }]],
+    off: [['circle', { cx: '10', cy: '10', r: '7.5', fill: 'none', 'stroke-width': '2' }],
+      ['path', { d: 'M4.8 15.2L15.2 4.8', 'stroke-width': '2', 'stroke-linecap': 'round' }]]
+  };
   var CONTROLS = { plugins: 'Plugin load state', gpu: 'GPU', defaultVersion: 'Version served by default', clientAddress: 'Real client addresses', expectedSettings: 'Expected settings' };
-  var page = document.getElementById('HealfinConfigPage');
+  var root = document.getElementById('HealfinConfigPage');
+  var page = { summary: null, config: null, notes: {}, open: {}, focusRun: null, lastTitle: '' };
   var loading = false;
 
   function $(id) { return document.getElementById(id); }
 
+  function el(tagName, cls, text) {
+    var e = document.createElement(tagName);
+    if (cls) { e.className = cls; }
+    if (text != null) { e.textContent = String(text); }
+    return e;
+  }
+
   // Server values are only ever inserted as text: plugin names and reasons are not trusted markup.
   function cell(row, text, cls) {
-    var td = document.createElement('td');
-    td.textContent = text == null ? '' : String(text);
-    if (cls) { td.className = cls; }
+    var td = el('td', cls, text == null ? '' : text);
     row.appendChild(td);
     return td;
   }
 
-  function badge(el, status) {
-    el.textContent = status;
-    el.className = 'hf-badge hf-' + (VERDICTS.indexOf(status) >= 0 ? status : 'unknown');
+  // The verdict a probe shows: stale or disabled measures and unexpected statuses read as unknown, never ok.
+  function shown(p) {
+    if (p.stale || p.disabled) { return 'unknown'; }
+    return VERDICTS.indexOf(p.status) >= 0 ? p.status : 'unknown';
   }
 
-  function when(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
+  function needsLook(p) { return shown(p) !== 'ok'; }
 
-  // "8m ago", "12h ago", "3d ago": the absolute date stays in the tooltip.
-  function ago(iso) {
-    if (!iso) { return '—'; }
-    var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-    return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+  function rank(p) { return { fail: 0, warn: 1, unknown: 2, off: 3, ok: 4 }[shown(p)]; }
+
+  // The worst of the server's status and of the active probes; no active probe at all reads as unknown.
+  function globalVerdict(s) {
+    var active = (s.probes || []).filter(function (p) { return shown(p) !== 'off'; });
+    if (active.length === 0) { return 'unknown'; }
+    var order = ['fail', 'warn', 'unknown', 'ok'];
+    var worst = ['ok', 'warn', 'fail', 'unknown'].indexOf(s.status) >= 0 ? s.status : 'unknown';
+    active.forEach(function (p) {
+      if (order.indexOf(shown(p)) < order.indexOf(worst)) { worst = shown(p); }
+    });
+    return worst;
   }
 
-  function renderSummary(s) {
-    badge($('hf-global'), s.status);
-    $('hf-reason').textContent = s.reason;
-    $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version
-      + ' · stable since ' + ago(s.server.stableSince) + ' · generated ' + ago(s.generatedAt);
+  function icon(verdict) {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('class', 'hf-i');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    (SHAPES[verdict] || SHAPES.unknown).forEach(function (part) {
+      var shape = document.createElementNS(SVG, part[0]);
+      shape.setAttribute('stroke', 'currentColor');
+      Object.keys(part[1]).forEach(function (k) { shape.setAttribute(k, part[1][k]); });
+      svg.appendChild(shape);
+    });
+    return svg;
+  }
+
+  // Shape and word together; filled is the one colored label of a line, otherwise an outline.
+  function tag(verdict, filled) {
+    var v = WORDS[verdict] ? verdict : 'unknown';
+    var t = el('span', 'hf-tag hf-' + v + (filled || v === 'ok' ? '' : ' hf-tag-band'));
+    t.appendChild(icon(v));
+    t.appendChild(el('span', null, WORDS[v]));
+    return t;
+  }
+
+  // "8m ago" on screen; the absolute date in the tooltip and, for assistive technology, as hidden text.
+  function relTime(iso) {
+    var t = el('time');
+    var date = iso ? new Date(iso) : null;
+    if (!date || isNaN(date.getTime())) {
+      t.textContent = 'never';
+      return t;
+    }
+    var s = Math.max(0, (Date.now() - date.getTime()) / 1000);
+    var rel = s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+    t.setAttribute('datetime', date.toISOString());
+    t.title = date.toLocaleString();
+    var seen = el('span', null, rel);
+    seen.setAttribute('aria-hidden', 'true');
+    t.appendChild(seen);
+    t.appendChild(el('span', 'hf-sr', date.toLocaleString()));
+    return t;
+  }
+
+  // Scrolls to and focuses an element of the page without touching the URL: the dashboard routes on it.
+  function goTo(id) {
+    var target = $(id);
+    if (!target || !root.contains(target)) { return; }
+    if (!target.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+      target.setAttribute('tabindex', '-1');
+    }
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+  }
+
+  function announce(text) {
+    var live = $('hf-live');
+    live.textContent = '';
+    window.setTimeout(function () { live.textContent = text; }, 50);
+  }
+
+  function plural(n, one, many) { return n === 1 ? one : many; }
+
+  function head(band, verdict, filledTag, title, button) {
+    var section = $('hf-head');
+    section.className = 'hf-band hf-band-' + band;
+    section.removeAttribute('role');
+    var state = $('hf-state');
+    state.textContent = '';
+    state.className = '';
+    if (verdict) {
+      var t = tag(verdict, filledTag);
+      t.className += ' hf-tag-lg';
+      state.appendChild(t);
+    }
+    $('hf-refresh').textContent = button;
+    $('hf-title').textContent = title;
+    $('hf-sub').textContent = '';
+    $('hf-ann').textContent = '';
+    $('hf-meta').textContent = '';
+    return section;
+  }
+
+  function meta(first, second) {
+    var line = $('hf-meta');
+    line.textContent = '';
+    line.appendChild(first);
+    var dot = el('span', 'hf-dot', '·');
+    dot.setAttribute('aria-hidden', 'true');
+    line.appendChild(dot);
+    line.appendChild(second);
+  }
+
+  function labelled(text, time) {
+    var span = el('span', null, text);
+    if (time) { span.appendChild(time); }
+    return span;
+  }
+
+  // Names every line that needs a look, grouped by verdict, each a link to its probe.
+  function names(list) {
+    var ann = $('hf-ann');
+    ['fail', 'warn', 'unknown', 'off'].forEach(function (v) {
+      var group = list.filter(function (p) { return shown(p) === v; });
+      if (group.length === 0) { return; }
+      var g = el('span', 'hf-ann-g');
+      g.appendChild(icon(v));
+      g.appendChild(el('b', null, WORDS[v] + ':'));
+      group.forEach(function (p) {
+        var a = el('a', 'hf-ann-a', p.id);
+        a.href = '#hf-p-' + encodeURIComponent(p.id);
+        g.appendChild(a);
+      });
+      ann.appendChild(g);
+    });
+  }
+
+  function renderHeader(s) {
+    var probes = (s.probes || []).slice().sort(function (a, b) { return rank(a) - rank(b); });
+    var active = probes.filter(function (p) { return shown(p) !== 'off'; });
+    var look = probes.filter(needsLook);
+    var verdict = globalVerdict(s);
+    var title;
+    var stable = s.server && s.server.stableSince;
+    if (!stable) {
+      title = 'Starting';
+      head('unknown', 'unknown', false, title, 'Refresh');
+      var grace = page.config && page.config.GraceSeconds != null ? ' (grace after start: ' + page.config.GraceSeconds + ' s)' : '';
+      $('hf-sub').textContent = 'No measure yet: probes wait for Jellyfin to be stable' + grace + '.';
+      meta(labelled('Not stable yet'), labelled('Updated ', relTime(s.generatedAt)));
+    } else if (verdict === 'ok') {
+      title = active.length === 1 ? '1 probe ok' : 'All ' + active.length + ' probes ok';
+      head('ok', 'ok', false, title, 'Refresh');
+      $('hf-sub').textContent = 'Nothing needs a look.';
+      meta(labelled('Stable since ', relTime(stable)), labelled('Updated ', relTime(s.generatedAt)));
+    } else {
+      var n = active.filter(needsLook).length || look.length;
+      title = n + plural(n, ' probe needs a look', ' probes need a look');
+      head(verdict === 'unknown' ? 'unknown' : verdict, verdict, false, title, 'Refresh');
+      names(look);
+      meta(labelled('Stable since ', relTime(stable)), labelled('Updated ', relTime(s.generatedAt)));
+    }
+    return title;
+  }
+
+  function renderUnreadable(httpStatus) {
+    var title = httpStatus ? 'Summary unreadable (HTTP ' + httpStatus + ')' : 'Summary unreadable (no response)';
+    var section = head('unreadable', null, false, title, 'Retry');
+    section.className = 'hf-band hf-error';
+    var mark = el('span', 'hf-err-i');
+    mark.appendChild(icon('fail'));
+    $('hf-state').appendChild(mark);
+    $('hf-sub').textContent = 'Healfin could not read its summary; no verdict is shown.';
+    $('hf-meta').textContent = 'Jellyfin\'s log names the error (Dashboard, Logs).';
+    $('hf-probes').textContent = '';
+    $('hf-generated').textContent = 'The probe list appears once the summary loads. The policy below stays editable.';
+    section.setAttribute('role', 'alert');
+    return title;
+  }
+
+  function renderProbes(s) {
+    $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version;
     var body = $('hf-probes');
     body.textContent = '';
     s.probes.forEach(function (p) {
-      var row = document.createElement('tr');
-      var th = document.createElement('th');
+      var row = el('tr');
+      row.id = 'hf-p-' + encodeURIComponent(p.id);
+      var th = el('th', null, p.id);
       th.scope = 'row';
-      th.textContent = p.id;
       row.appendChild(th);
-      var status = cell(row, '');
-      var b = document.createElement('span');
-      badge(b, p.status);
-      status.appendChild(b);
+      cell(row, '').appendChild(tag(shown(p), true));
       cell(row, p.reason + (p.stale ? ' (stale)' : '') + (p.disabled ? ' (disabled until restart)' : ''), 'hf-reason');
-      cell(row, ago(p.measuredAt), 'hf-hide-narrow').title = when(p.measuredAt);
+      cell(row, '', 'hf-hide-narrow').appendChild(relTime(p.measuredAt));
       var action = cell(row, '');
-      var run = document.createElement('button');
+      var run = el('button', 'raised button-cancel', 'Run');
       run.type = 'button';
-      run.className = 'raised button-cancel';
       run.setAttribute('is', 'emby-button');
-      run.textContent = 'Run';
-      run.setAttribute('aria-label', 'Measure ' + p.id + ' now');
+      run.setAttribute('aria-label', 'Run ' + p.id);
       run.addEventListener('click', function () { runProbe(p.id, run); });
       action.appendChild(run);
       body.appendChild(row);
     });
   }
 
-  function loadSummary() {
-    return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(renderSummary, function () {
-      badge($('hf-global'), 'unknown');
-      $('hf-reason').textContent = 'The summary could not be read.';
+  // The header title is announced when it changes, and on every explicit refresh.
+  function loadSummary(always) {
+    return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(function (s) {
+      page.summary = s;
+      renderProbes(s);
+      return renderHeader(s);
+    }, function (r) {
+      page.summary = null;
+      return renderUnreadable(r && r.status);
+    }).then(function (title) {
+      if (always === true || title !== page.lastTitle) { announce(title); }
+      page.lastTitle = title;
     });
   }
 
@@ -175,6 +400,9 @@
   }
 
   function renderPolicy(c) {
+    page.config = c;
+    // The starting header quotes the grace delay, which only the policy knows.
+    if (page.summary) { renderHeader(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
     LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
     var box = $('hf-checklist-off');
@@ -206,7 +434,7 @@
     ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
       NUMBERS.forEach(function (k) { c[k] = Number($('hf-' + k).value); });
       LISTS.forEach(function (k) { c[k] = lines('hf-' + k); });
-      c.ChecklistOff = Array.prototype.filter.call(page.querySelectorAll('[data-control]'), function (i) { return !i.checked; })
+      c.ChecklistOff = Array.prototype.filter.call(root.querySelectorAll('[data-control]'), function (i) { return !i.checked; })
         .map(function (i) { return i.dataset.control; });
       return ApiClient.updatePluginConfiguration(PLUGIN, c);
     }).then(function (r) {
@@ -218,7 +446,15 @@
     return false;
   });
 
-  $('hf-refresh').addEventListener('click', loadSummary);
+  $('hf-refresh').addEventListener('click', function () { loadSummary(true); });
+
+  // In-page links scroll and move focus themselves: a hash in the URL would make the dashboard route away.
+  root.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="#hf-"]') : null;
+    if (!a || !root.contains(a)) { return; }
+    e.preventDefault();
+    goTo(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
 
   // pageshow and viewshow can both fire on one open: ignore the second while the first loads.
   function show() {
@@ -229,8 +465,8 @@
       .then(function () { Dashboard.hideLoadingMsg(); loading = false; }, function () { Dashboard.hideLoadingMsg(); loading = false; });
   }
 
-  page.addEventListener('pageshow', show);
-  page.addEventListener('viewshow', show);
+  root.addEventListener('pageshow', show);
+  root.addEventListener('viewshow', show);
 })();
 </script>
 </div>
