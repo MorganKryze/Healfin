@@ -405,4 +405,13 @@ public class ConfigPageTests
         Assert.Contains("if (lost) { focusOn('hf-run-' + encodeURIComponent(id)); }", run, StringComparison.Ordinal);
         Assert.DoesNotContain("focusRun", Page(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Run_AnnouncesItsOutcomeAndANewTitleTogether()
+    {
+        Assert.Contains("if (lead) { announce(changed ? lead + ' ' + title : lead); } else if (changed) { announce(title); }", Function("loadSummary"), StringComparison.Ordinal);
+        var run = Function("runProbe");
+        Assert.Contains("return loadSummary(false, why || id + ' measured.')", run, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(run, @"announce\("));
+    }
 }

@@ -530,8 +530,9 @@
     if (keep) { focusOn(keep); }
   }
 
-  // The header title is announced when it changes, and on every explicit refresh.
-  function loadSummary(always) {
+  // The header title is announced when it changes, and on every explicit refresh. A lead (the outcome of a measure)
+  // shares that announcement: a second one would replace the first in the live region within milliseconds.
+  function loadSummary(always, lead) {
     return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(function (s) {
       page.summary = s;
       refreshProbes(s);
@@ -540,8 +541,9 @@
       page.summary = null;
       return renderUnreadable(r && r.status);
     }).then(function (title) {
-      if (always === true || title !== page.lastTitle) { announce(title); }
+      var changed = always === true || title !== page.lastTitle;
       page.lastTitle = title;
+      if (lead) { announce(changed ? lead + ' ' + title : lead); } else if (changed) { announce(title); }
     });
   }
 
@@ -583,8 +585,7 @@
         // A focus kept on this Run follows the re-render; focus is only given back when it was lost, so an
         // administrator who moved to the policy during a long measure keeps their place.
         var lost = !document.activeElement || document.activeElement === document.body;
-        return loadSummary().then(function () {
-          announce(why || id + ' measured.');
+        return loadSummary(false, why || id + ' measured.').then(function () {
           if (lost) { focusOn('hf-run-' + encodeURIComponent(id)); }
         });
       });
