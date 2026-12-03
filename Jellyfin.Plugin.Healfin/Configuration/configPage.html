@@ -93,8 +93,8 @@
   <section id="hf-probes" aria-labelledby="hf-look-t">
     <h3 id="hf-look-t" class="hf-sr">Needs a look</h3>
     <ul id="hf-look" class="hf-list"></ul>
-    <div id="hf-folds"></div>
   </section>
+  <div id="hf-folds"></div>
   <p class="hf-muted" id="hf-generated"></p>
 
   <h3 style="margin-top:2em">Policy</h3>
@@ -365,6 +365,7 @@
     $('hf-sub').textContent = 'Healfin could not read its summary; no verdict is shown.';
     $('hf-meta').textContent = 'Jellyfin\'s log names the error (Dashboard, Logs).';
     $('hf-look').textContent = '';
+    $('hf-probes').hidden = true;
     $('hf-folds').textContent = '';
     $('hf-generated').textContent = 'The probe list appears once the summary loads. The policy below stays editable.';
     section.setAttribute('role', 'alert');
@@ -469,7 +470,7 @@
     var starting = !(s.server && s.server.stableSince);
     var folded = probes.filter(function (p) { return starting ? shown(p) !== 'off' : !needsLook(p); });
     probes.filter(function (p) { return folded.indexOf(p) < 0; }).forEach(function (p) { look.appendChild(probeRow(p, starting)); });
-    look.hidden = look.childNodes.length === 0;
+    $('hf-probes').hidden = look.childNodes.length === 0;
     if (folded.length === 0) { return; }
     var n = folded.length;
     if (starting) {

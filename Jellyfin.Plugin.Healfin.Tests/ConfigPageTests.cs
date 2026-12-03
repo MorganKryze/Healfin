@@ -226,6 +226,20 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void ProbeList_NeedsALookRegionHoldsOnlyTheProbesThatNeedALook()
+    {
+        // The folds sit beside the region, not in it: healthy and waiting probes are not announced as needing a look.
+        var page = Page();
+        Assert.Contains(
+            "<section id=\"hf-probes\" aria-labelledby=\"hf-look-t\">\n    <h3 id=\"hf-look-t\" class=\"hf-sr\">Needs a look</h3>\n    <ul id=\"hf-look\" class=\"hf-list\"></ul>\n  </section>\n  <div id=\"hf-folds\"></div>",
+            page,
+            StringComparison.Ordinal);
+        // With nothing to look at, the region and its heading leave the page.
+        Assert.Contains("$('hf-probes').hidden = look.childNodes.length === 0;", Function("renderProbes"), StringComparison.Ordinal);
+        Assert.Contains("$('hf-probes').hidden = true;", Function("renderUnreadable"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProbeList_MarksStaleAndDisabledProbes()
     {
         var row = Function("probeRow");
