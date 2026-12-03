@@ -263,9 +263,7 @@ public class ConfigPageTests
     [Fact]
     public void ProbeList_SplitsOnlyChecklistReasons()
     {
-        var body = Function("reasonLines");
-        Assert.Contains("p.id === 'checklist'", body, StringComparison.Ordinal);
-        Assert.Contains("split('; ')", body, StringComparison.Ordinal);
+        Assert.Contains("return p.id === 'checklist' ? reason.split('; ') : [reason];", Function("reasonLines"), StringComparison.Ordinal);
     }
 
     [Fact]
