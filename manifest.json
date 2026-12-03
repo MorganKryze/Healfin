@@ -1,0 +1,12 @@
+[
+  {
+    "guid": "bfee0977-b440-423d-a408-9b0413d8e3a4",
+    "name": "Healfin",
+    "owner": "MorganKryze",
+    "category": "General",
+    "overview": "Read-only health checks for your Jellyfin server.",
+    "description": "Measure your Jellyfin server from inside: files that left the database, lost images, watched state that dropped, plugins that did not load after an upgrade, and whether a restart is safe right now. One summary for your monitor (Gatus or any other), an admin page in the dashboard, and never a write to Jellyfin.",
+    "imageUrl": "https://raw.githubusercontent.com/MorganKryze/Healfin/main/assets/icon.png",
+    "versions": []
+  }
+]
