@@ -33,6 +33,27 @@ public class ConfigPageTests
 
     private static string Script() => Between(Page(), "<script", "</script>");
 
+    // The body of a named script function, whitespace collapsed: the page has no JS bench, so the statements its
+    // display logic rests on are pinned here, and removing or weakening one turns a test red.
+    private static string Function(string name)
+    {
+        var script = Script();
+        var start = script.IndexOf("function " + name + "(", StringComparison.Ordinal);
+        Assert.True(start >= 0, "function " + name + " is missing");
+        var open = script.IndexOf('{', start);
+        var depth = 0;
+        for (var i = open; i < script.Length; i++)
+        {
+            depth += script[i] == '{' ? 1 : script[i] == '}' ? -1 : 0;
+            if (depth == 0)
+            {
+                return Regex.Replace(script[open..(i + 1)], @"\s+", " ");
+            }
+        }
+
+        throw new InvalidOperationException("function " + name + " is not closed");
+    }
+
     [Fact]
     public void Page_KeepsItsStyleInsideThePage_WithEverySelectorScoped()
     {
@@ -114,5 +135,13 @@ public class ConfigPageTests
         {
             Assert.Contains(label, page, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void GlobalVerdict_ReadsUnknownWhenNoProbeIsActive()
+    {
+        var body = Function("globalVerdict");
+        Assert.Contains("if (active.length === 0) { return 'unknown'; }", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("return 'ok'", body, StringComparison.Ordinal);
     }
 }
