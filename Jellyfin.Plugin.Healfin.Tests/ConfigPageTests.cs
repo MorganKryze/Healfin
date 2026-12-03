@@ -247,6 +247,12 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void ProbeList_SortsWorstFirstThenByName()
+    {
+        Assert.Contains("return rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);", Function("renderProbes"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProbeList_SplitsOnlyChecklistReasons()
     {
         var body = Function("reasonLines");
