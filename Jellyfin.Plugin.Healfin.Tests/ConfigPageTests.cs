@@ -152,4 +152,25 @@ public class ConfigPageTests
         // Every other state clears the role again, so only the error interrupts.
         Assert.Contains("section.removeAttribute('role');", Function("head"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void InPageLinks_NeverChangeTheUrl()
+    {
+        var script = Script();
+        foreach (var route in new[] { "location.hash", "pushState", "replaceState", "location.href =", "location.assign", "location.replace" })
+        {
+            Assert.DoesNotContain(route, script, StringComparison.Ordinal);
+        }
+
+        // The delegated listener cancels the link's default before moving: the hash would reach the dashboard router.
+        var listener = script.IndexOf("closest('a[href^=\"#hf-\"]')", StringComparison.Ordinal);
+        Assert.True(listener >= 0, "the delegated in-page link listener is missing");
+        var move = script.IndexOf("goTo(", listener, StringComparison.Ordinal);
+        Assert.True(move > listener, "the in-page link listener does not call goTo");
+        Assert.Contains("e.preventDefault();", script[listener..move], StringComparison.Ordinal);
+
+        var goTo = Function("goTo");
+        Assert.Contains("scrollIntoView(", goTo, StringComparison.Ordinal);
+        Assert.Contains(".focus(", goTo, StringComparison.Ordinal);
+    }
 }
