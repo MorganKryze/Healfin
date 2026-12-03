@@ -333,4 +333,10 @@ public class ConfigPageTests
 
         Assert.DoesNotContain("Dashboard.alert", Function("runProbe"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Run_IgnoresASecondActivationWhileItsMeasureRuns()
+    {
+        Assert.StartsWith("{ if (pending[id]) { return; } pending[id] = true;", Function("runProbe"), StringComparison.Ordinal);
+    }
 }
