@@ -754,14 +754,18 @@
   $('hf-form').addEventListener('submit', function (e) {
     e.preventDefault();
     Dashboard.showLoadingMsg();
+    var saved = null;
     ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
       NUMBERS.forEach(function (k) { c[k] = Number($('hf-' + k).value); });
       LISTS.forEach(function (k) { c[k] = lines('hf-' + k); });
       c.ChecklistOff = Array.prototype.filter.call(root.querySelectorAll('[data-control]'), function (i) { return !i.checked; })
         .map(function (i) { return i.dataset.control; });
+      saved = c;
       return ApiClient.updatePluginConfiguration(PLUGIN, c);
     }).then(function (r) {
       Dashboard.processPluginConfigurationUpdateResult(r);
+      // The index and the lines under the probes quote the policy: they redraw from the one just saved.
+      renderPolicy(saved);
     }, function () {
       Dashboard.hideLoadingMsg();
       Dashboard.alert({ title: 'Healfin', message: 'The policy could not be saved.' });

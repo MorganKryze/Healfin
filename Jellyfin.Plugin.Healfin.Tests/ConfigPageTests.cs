@@ -520,6 +520,26 @@ public class ConfigPageTests
         }
     }
 
+    [Fact]
+    public void SavedPolicy_RedrawsTheIndexAndThresholdLines()
+    {
+        // Without a redraw, the index and the lines under the probes keep quoting the thresholds just replaced.
+        var script = Regex.Replace(Script(), @"\s+", " ");
+        var start = script.IndexOf("$('hf-form').addEventListener('submit'", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the submit listener is missing");
+        var submit = script[start..script.IndexOf("$('hf-refresh')", start, StringComparison.Ordinal)];
+        var saved = submit.IndexOf("}).then(function (r) {", StringComparison.Ordinal);
+        var refused = submit.IndexOf("}, function () {", saved, StringComparison.Ordinal);
+        Assert.True(saved > 0 && refused > saved, "the save handlers are missing");
+        Assert.Contains("renderPolicy(saved);", submit[saved..refused], StringComparison.Ordinal);
+        Assert.DoesNotContain("renderPolicy(", submit[refused..], StringComparison.Ordinal);
+        // renderPolicy is the one place that keeps page.config and redraws the index and the probe rows.
+        var policy = Function("renderPolicy");
+        Assert.StartsWith("{ page.config = c;", policy, StringComparison.Ordinal);
+        Assert.Contains("refreshProbes(page.summary);", policy, StringComparison.Ordinal);
+        Assert.Contains("renderIndex(c, page.summary);", policy, StringComparison.Ordinal);
+    }
+
     private static string[] Fields(string code) =>
         Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
 
