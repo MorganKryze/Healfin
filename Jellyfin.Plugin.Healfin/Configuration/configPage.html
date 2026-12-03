@@ -48,8 +48,11 @@
   #HealfinConfigPage .hf-band-fail .hf-btn,#HealfinConfigPage .hf-band-warn .hf-btn{border-width:2px}
   #HealfinConfigPage .hf-btn:focus-visible,#HealfinConfigPage .hf-ann-a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
   #HealfinConfigPage .hf-table{width:100%;border-collapse:collapse;margin:1.5em 0}
-  #HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{text-align:left;padding:.5em .6em;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
+  #HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{text-align:left;padding:.5em .3em;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{padding:.5em .6em}}
   #HealfinConfigPage .hf-table td.hf-reason{overflow-wrap:anywhere}
+  /* A row's label may put its word under its shape: unwrapped, Unknown pushes the table past a 360 px screen. */
+  #HealfinConfigPage .hf-table .hf-tag{flex-wrap:wrap;white-space:normal;padding:4px 6px}
   #HealfinConfigPage .hf-muted{opacity:.8;font-size:.9em}
   #HealfinConfigPage .hf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:0 1.2em}
   #HealfinConfigPage textarea{width:100%;box-sizing:border-box;min-height:5.5em;font-family:monospace;padding:.5em}
