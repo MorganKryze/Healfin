@@ -94,11 +94,25 @@ public class ConfigPageTests
     public void Page_LoadsNoExternalAsset()
     {
         var page = Page();
-        Assert.DoesNotContain("<link", page, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("src=", page, StringComparison.OrdinalIgnoreCase);
-        // Case-sensitive: CSS writes url( in lower case, while ApiClient.getUrl( is legitimate script.
-        Assert.DoesNotContain("url(", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("@import", page, StringComparison.OrdinalIgnoreCase);
+        var loaders = new[]
+        {
+            @"<link\b", @"@import\b",
+            // src=, srcset= in markup and .src = in script, any spacing.
+            @"\bsrc(set)?\s*=",
+            // CSS functions ignore case; ApiClient.getUrl( is legitimate script, hence the look-behind.
+            @"(?<![\w$])url\s*\(", @"image-set\s*\(",
+            // A protocol-relative address in a string, an attribute or url(): //host/path.
+            @"[""'(]\s*//",
+            @"<(img|image|picture|iframe|frame|object|embed|video|audio|source|track|use|base)\b",
+            @"\(\s*['""](img|image|iframe|frame|object|embed|video|audio|source|track|use|base|link|script|style)['""]",
+            @"\bnew\s+(Image|Audio|Worker|SharedWorker|WebSocket|EventSource)\s*\(",
+            @"\bfetch\s*\(", "XMLHttpRequest", "sendBeacon", @"\bimport\s*\(", "importScripts",
+        };
+        foreach (var loader in loaders)
+        {
+            Assert.False(Regex.IsMatch(page, loader, RegexOptions.IgnoreCase), "the page loads or sends through " + loader);
+        }
+
         var http = Regex.Matches(page, "https?:[^\"'\\s]*", RegexOptions.IgnoreCase).Select(m => m.Value).Distinct();
         Assert.All(http, h => Assert.Equal("http://www.w3.org/2000/svg", h));
     }
