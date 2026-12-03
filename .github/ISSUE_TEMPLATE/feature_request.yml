@@ -1,0 +1,24 @@
+name: Feature request
+description: A check or a change you would like Healfin to make.
+labels: [enhancement]
+
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong on your server, or what you could not see
+      description: The situation the feature would have caught, as concretely as you can.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like Healfin to measure or show
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        Healfin stays read-only: it measures and reports, it never repairs or changes anything in Jellyfin.

@@ -1,0 +1,19 @@
+name: Question
+description: Ask how something works or how to set it up.
+labels: [question]
+
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+
+  - type: input
+    id: version_jellyfin
+    attributes:
+      label: Jellyfin version
+      placeholder: "e.g. 12.4.0"
+    validations:
+      required: false
