@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024">
+  <rect width="1536" height="1024" fill="#101418"/>
+  <path d="M190 520 H560 L640 360 L750 720 L850 280 L940 580 L1000 520 H1330" fill="none" stroke="#00a4dc" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1330" cy="520" r="34" fill="#5cb85c"/>
+  <text x="768" y="880" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="112" font-weight="700" fill="#e8e8e8" letter-spacing="3">Healfin</text>
+</svg>
