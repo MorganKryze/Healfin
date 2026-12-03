@@ -47,18 +47,36 @@
   #HealfinConfigPage .hf-btn{min-height:44px;min-width:44px;margin:0;padding:0 18px;border-radius:4px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:600;font-size:.9375rem;cursor:pointer}
   #HealfinConfigPage .hf-band-fail .hf-btn,#HealfinConfigPage .hf-band-warn .hf-btn{border-width:2px}
   #HealfinConfigPage .hf-btn:focus-visible,#HealfinConfigPage .hf-ann-a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-  #HealfinConfigPage .hf-table{width:100%;border-collapse:collapse;margin:1.5em 0}
-  #HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{text-align:left;padding:.5em .3em;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
-  @container hfp (min-width:700px){#HealfinConfigPage .hf-table th,#HealfinConfigPage .hf-table td{padding:.5em .6em}}
-  #HealfinConfigPage .hf-table td.hf-reason{overflow-wrap:anywhere}
-  /* A row's label may put its word under its shape: unwrapped, Unknown pushes the table past a 360 px screen. */
-  #HealfinConfigPage .hf-table .hf-tag{flex-wrap:wrap;white-space:normal;padding:4px 6px}
+  #HealfinConfigPage .hf-list{list-style:none;margin:0;padding:0}
+  #HealfinConfigPage .hf-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v a" "b b";gap:6px 16px;padding:14px 0 16px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);align-items:center}
+  #HealfinConfigPage .hf-row:focus{outline:none}
+  #HealfinConfigPage .hf-v{grid-area:v}
+  #HealfinConfigPage .hf-b{grid-area:b;min-width:0}
+  #HealfinConfigPage .hf-a{grid-area:a;justify-self:end}
+  #HealfinConfigPage .hf-nl{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+  #HealfinConfigPage .hf-name{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.0625rem;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-row-quiet .hf-name{font-weight:600}
+  #HealfinConfigPage .hf-age{font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums}
+  #HealfinConfigPage .hf-mark{align-self:center;font-size:.8125rem;font-weight:600;border:1px solid currentColor;border-radius:999px;padding:1px 10px;opacity:.85}
+  #HealfinConfigPage .hf-why{margin:4px 0 0;max-width:70ch;font-size:1.0625rem;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-fold{margin-top:8px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent)}
+  #HealfinConfigPage .hf-fold[open]{border-bottom:1px solid color-mix(in srgb,currentColor 25%,transparent)}
+  #HealfinConfigPage .hf-fold summary{list-style:none;cursor:pointer;min-height:56px;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:10px 0}
+  #HealfinConfigPage .hf-fold summary::-webkit-details-marker{display:none}
+  #HealfinConfigPage .hf-fold summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #HealfinConfigPage .hf-fold-l{display:flex;gap:10px;align-items:flex-start}
+  #HealfinConfigPage .hf-fold-l>.hf-i{margin-top:3px}
+  #HealfinConfigPage .hf-fold-l b{margin-right:8px}
+  #HealfinConfigPage .hf-fold-n{opacity:.8;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9375rem;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-fold[open] .hf-fold-n{display:none}
+  #HealfinConfigPage .hf-fold-r{display:flex;align-items:center;gap:8px;font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums}
+  #HealfinConfigPage .hf-chev{width:20px;height:20px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+  #HealfinConfigPage .hf-fold[open] .hf-chev{transform:rotate(180deg)}
   #HealfinConfigPage .hf-muted{opacity:.8;font-size:.9em}
   #HealfinConfigPage .hf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));gap:0 1.2em}
   #HealfinConfigPage textarea{width:100%;box-sizing:border-box;min-height:5.5em;font-family:monospace;padding:.5em}
   #HealfinConfigPage fieldset{border:1px solid rgba(128,128,128,.3);border-radius:.4em;margin:0 0 1.2em;padding:.6em 1em}
   #HealfinConfigPage legend{padding:0 .4em;font-weight:600}
-  @media (max-width:40em){#HealfinConfigPage .hf-hide-narrow{display:none}}
   @media (prefers-reduced-motion:reduce){#HealfinConfigPage *{transition:none;animation:none;scroll-behavior:auto}}
 </style>
 <div class="content-primary">
@@ -72,11 +90,12 @@
   <div id="hf-live" class="hf-sr" aria-live="polite"></div>
   <p class="hf-muted">Read-only health checks. Healfin never writes to Jellyfin: this page only edits Healfin's own policy.</p>
 
-  <table class="hf-table">
-    <caption class="hf-muted" id="hf-generated" style="caption-side:bottom;text-align:left"></caption>
-    <thead><tr><th scope="col">Probe</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col" class="hf-hide-narrow">Measured</th><th scope="col"><span class="hf-hide-narrow">Action</span></th></tr></thead>
-    <tbody id="hf-probes"></tbody>
-  </table>
+  <section id="hf-probes" aria-labelledby="hf-look-t">
+    <h3 id="hf-look-t" class="hf-sr">Needs a look</h3>
+    <ul id="hf-look" class="hf-list"></ul>
+    <div id="hf-folds"></div>
+  </section>
+  <p class="hf-muted" id="hf-generated"></p>
 
   <h3 style="margin-top:2em">Policy</h3>
   <form id="hf-form">
@@ -164,13 +183,6 @@
     return e;
   }
 
-  // Server values are only ever inserted as text: plugin names and reasons are not trusted markup.
-  function cell(row, text, cls) {
-    var td = el('td', cls, text == null ? '' : text);
-    row.appendChild(td);
-    return td;
-  }
-
   // The verdict a probe shows: stale or disabled measures and unexpected statuses read as unknown, never ok.
   function shown(p) {
     if (p.stale || p.disabled) { return 'unknown'; }
@@ -217,6 +229,12 @@
     return t;
   }
 
+  function secondsSince(date) { return Math.max(0, (Date.now() - date.getTime()) / 1000); }
+
+  function short(s) {
+    return s < 60 ? '<1m' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd';
+  }
+
   // "8m ago" on screen; the absolute date in the tooltip and, for assistive technology, as hidden text.
   function relTime(iso) {
     var t = el('time');
@@ -225,8 +243,8 @@
       t.textContent = 'never';
       return t;
     }
-    var s = Math.max(0, (Date.now() - date.getTime()) / 1000);
-    var rel = s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+    var s = secondsSince(date);
+    var rel = s < 60 ? 'just now' : short(s) + ' ago';
     t.setAttribute('datetime', date.toISOString());
     t.title = date.toLocaleString();
     var seen = el('span', null, rel);
@@ -346,34 +364,116 @@
     $('hf-state').appendChild(mark);
     $('hf-sub').textContent = 'Healfin could not read its summary; no verdict is shown.';
     $('hf-meta').textContent = 'Jellyfin\'s log names the error (Dashboard, Logs).';
-    $('hf-probes').textContent = '';
+    $('hf-look').textContent = '';
+    $('hf-folds').textContent = '';
     $('hf-generated').textContent = 'The probe list appears once the summary loads. The policy below stays editable.';
     section.setAttribute('role', 'alert');
     return title;
   }
 
-  function renderProbes(s) {
-    $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version;
-    var body = $('hf-probes');
-    body.textContent = '';
-    s.probes.forEach(function (p) {
-      var row = el('tr');
-      row.id = 'hf-p-' + encodeURIComponent(p.id);
-      var th = el('th', null, p.id);
-      th.scope = 'row';
-      row.appendChild(th);
-      cell(row, '').appendChild(tag(shown(p), true));
-      cell(row, p.reason + (p.stale ? ' (stale)' : '') + (p.disabled ? ' (disabled until restart)' : ''), 'hf-reason');
-      cell(row, '', 'hf-hide-narrow').appendChild(relTime(p.measuredAt));
-      var action = cell(row, '');
-      var run = el('button', 'raised button-cancel', 'Run');
+  // A reason is one line; the checklist joins one finding per control with "; ", so it gets a line per control.
+  function reasonLines(p) {
+    var reason = p.reason == null ? '' : String(p.reason);
+    return p.id === 'checklist' ? reason.split('; ') : [reason];
+  }
+
+  function probeRow(p, noRun) {
+    var v = shown(p);
+    var row = el('li', 'hf-row' + (v === 'ok' ? ' hf-row-quiet' : ''));
+    row.id = 'hf-p-' + encodeURIComponent(p.id);
+    row.tabIndex = -1;
+    el2(row, 'div', 'hf-v').appendChild(tag(v, true));
+    var body = el2(row, 'div', 'hf-b');
+    var line = el2(body, 'div', 'hf-nl');
+    line.appendChild(el('h4', 'hf-name', p.id));
+    if (p.stale) { line.appendChild(el('span', 'hf-mark', 'Stale')); }
+    if (p.disabled) { line.appendChild(el('span', 'hf-mark', 'Disabled until restart')); }
+    var age = relTime(p.measuredAt);
+    age.className = 'hf-age';
+    line.appendChild(age);
+    reasonLines(p).forEach(function (text) { body.appendChild(el('p', 'hf-why', text)); });
+    var action = el2(row, 'div', 'hf-a');
+    if (!noRun) {
+      var run = el('button', 'hf-btn', 'Run');
       run.type = 'button';
       run.setAttribute('is', 'emby-button');
       run.setAttribute('aria-label', 'Run ' + p.id);
       run.addEventListener('click', function () { runProbe(p.id, run); });
       action.appendChild(run);
-      body.appendChild(row);
+    }
+    return row;
+  }
+
+  function el2(parent, tagName, cls) { return parent.appendChild(el(tagName, cls)); }
+
+  function chevron() {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('class', 'hf-chev');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', 'M5 8l5 5 5-5');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  // A native disclosure: the browser announces its state and keeps it keyboard-operable. Its open state survives a
+  // refresh through page.open; the starting fold shows no Run, as the server refuses every measure until stable.
+  function fold(kind, probes, label, detail) {
+    var box = el('details', 'hf-fold hf-fold-' + kind);
+    box.open = page.open[kind] === true;
+    box.addEventListener('toggle', function () { page.open[kind] = box.open; });
+    var summary = el2(box, 'summary');
+    var left = el2(summary, 'span', 'hf-fold-l');
+    left.appendChild(icon(kind === 'ok' ? 'ok' : 'unknown'));
+    var text = el2(left, 'span');
+    text.appendChild(el('b', null, label));
+    text.appendChild(el('span', 'hf-fold-n', probes.map(function (p) { return p.id; }).join(', ')));
+    var right = el2(summary, 'span', 'hf-fold-r');
+    right.appendChild(document.createTextNode(detail));
+    right.appendChild(chevron());
+    var list = el2(box, 'ul', 'hf-list');
+    probes.forEach(function (p) { list.appendChild(probeRow(p, kind === 'starting')); });
+    return box;
+  }
+
+  // "Measured 1m to 6h ago": the youngest and the oldest measure of the folded probes.
+  function ageSpan(probes) {
+    var ages = probes.map(function (p) { return p.measuredAt ? secondsSince(new Date(p.measuredAt)) : NaN; })
+      .filter(function (a) { return !isNaN(a); }).sort(function (a, b) { return a - b; });
+    if (ages.length === 0) { return 'Never measured'; }
+    var lo = short(ages[0]);
+    var hi = short(ages[ages.length - 1]);
+    return 'Measured ' + (lo === hi ? hi : lo + ' to ' + hi) + ' ago';
+  }
+
+  // Everything that needs the administrator first, worst then by name; healthy fresh probes fold away. Off, stale
+  // and disabled probes never fold: off is the administrator's choice and stays in sight.
+  function renderProbes(s) {
+    $('hf-generated').textContent = 'Healfin ' + s.plugin.version + ' · Jellyfin ' + s.server.version;
+    var look = $('hf-look');
+    var folds = $('hf-folds');
+    look.textContent = '';
+    folds.textContent = '';
+    var probes = (s.probes || []).slice().sort(function (a, b) {
+      return rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     });
+    var starting = !(s.server && s.server.stableSince);
+    var folded = probes.filter(function (p) { return starting ? shown(p) !== 'off' : !needsLook(p); });
+    probes.filter(function (p) { return folded.indexOf(p) < 0; }).forEach(function (p) { look.appendChild(probeRow(p)); });
+    look.hidden = look.childNodes.length === 0;
+    if (folded.length === 0) { return; }
+    var n = folded.length;
+    if (starting) {
+      var grace = page.config && page.config.GraceSeconds != null ? 'grace after start: ' + page.config.GraceSeconds + ' s' : 'Never measured';
+      folds.appendChild(fold('starting', folded, n + plural(n, ' probe waiting for a first measure', ' probes waiting for a first measure'), grace));
+    } else {
+      folds.appendChild(fold('ok', folded, n + plural(n, ' probe ok', ' probes ok'), ageSpan(folded)));
+    }
   }
 
   // The header title is announced when it changes, and on every explicit refresh.
@@ -405,7 +505,7 @@
   function renderPolicy(c) {
     page.config = c;
     // The starting header quotes the grace delay, which only the policy knows.
-    if (page.summary) { renderHeader(page.summary); }
+    if (page.summary) { renderHeader(page.summary); renderProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
     LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
     var box = $('hf-checklist-off');

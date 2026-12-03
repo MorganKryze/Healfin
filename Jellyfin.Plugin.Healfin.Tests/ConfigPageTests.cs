@@ -209,4 +209,44 @@ public class ConfigPageTests
         // Any other status the server might send also reads as unknown, never as itself.
         Assert.Contains("VERDICTS.indexOf(p.status) >= 0 ? p.status : 'unknown'", body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ProbeList_HasAHiddenHeadingAndFoldsForHealthyProbes()
+    {
+        var page = Page();
+        Assert.Contains("<h3 id=\"hf-look-t\" class=\"hf-sr\">Needs a look</h3>", page, StringComparison.Ordinal);
+        var fold = Function("fold");
+        Assert.Contains("el('details'", fold, StringComparison.Ordinal);
+        Assert.Contains("'summary'", fold, StringComparison.Ordinal);
+        var render = Function("renderProbes");
+        Assert.Contains("probes waiting for a first measure", render, StringComparison.Ordinal);
+        Assert.Contains("grace after start", render, StringComparison.Ordinal);
+        // The chevron turns without motion when the reader asks for less.
+        Assert.Contains("@media (prefers-reduced-motion:reduce){#HealfinConfigPage *{transition:none", Style(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProbeList_MarksStaleAndDisabledProbes()
+    {
+        var row = Function("probeRow");
+        Assert.Contains("'Stale'", row, StringComparison.Ordinal);
+        Assert.Contains("'Disabled until restart'", row, StringComparison.Ordinal);
+        Assert.Contains("row.tabIndex = -1;", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProbeList_SplitsOnlyChecklistReasons()
+    {
+        var body = Function("reasonLines");
+        Assert.Contains("p.id === 'checklist'", body, StringComparison.Ordinal);
+        Assert.Contains("split('; ')", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProbeList_ReplacesTheOldTable()
+    {
+        var page = Page();
+        Assert.DoesNotContain("hf-table", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("<table", page, StringComparison.Ordinal);
+    }
 }
