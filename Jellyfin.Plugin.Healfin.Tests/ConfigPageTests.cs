@@ -622,6 +622,35 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void PolicyErrors_TieEachSentenceToItsFieldAndTakeFocus()
+    {
+        var errors = Function("renderErrors");
+        Assert.Contains("input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby');", errors, StringComparison.Ordinal);
+        Assert.Contains("line.id = err.id + '-e';", errors, StringComparison.Ordinal);
+        Assert.Contains("input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', line.id);", errors, StringComparison.Ordinal);
+        Assert.EndsWith("errorSummary(errors); }", errors, StringComparison.Ordinal);
+        var summary = Function("errorSummary");
+        Assert.Contains("box.hidden = items.length === 0;", summary, StringComparison.Ordinal);
+        Assert.EndsWith("box.focus(); }", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnreadablePolicy_HidesTheFormAndSaysWhy()
+    {
+        // A form left on screen with no policy behind it would offer blanks to save over the real one.
+        var unread = Function("renderPolicyUnreadable");
+        Assert.StartsWith("{ page.config = null; renderErrors([]); $('hf-form').hidden = true;", unread, StringComparison.Ordinal);
+        Assert.Contains("$('hf-pol-why').textContent = 'Healfin could not read its policy (", unread, StringComparison.Ordinal);
+        Assert.EndsWith("$('hf-pol-unread').hidden = false; }", unread, StringComparison.Ordinal);
+        Assert.Contains("function (r) { renderPolicyUnreadable(r && r.status); }", Function("loadPolicy"), StringComparison.Ordinal);
+        // A policy read again puts the form back and clears the faults of the last attempt.
+        Assert.StartsWith(
+            "{ page.config = c; $('hf-pol-unread').hidden = true; $('hf-form').hidden = false; renderErrors([]);",
+            Function("renderPolicy"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Policy_ChecklistControlsAreSwitches()
     {
         var page = Page();
