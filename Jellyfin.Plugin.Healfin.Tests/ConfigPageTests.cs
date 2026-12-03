@@ -348,4 +348,13 @@ public class ConfigPageTests
             Function("runButton"),
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Run_ShowsAnUnknownRefusalWithTheBodyReceived()
+    {
+        Assert.EndsWith(
+            "return 'Not run (HTTP ' + (status || 0) + ')' + (body ? ': ' + body.slice(0, 300) : ''); }",
+            Function("refusal"),
+            StringComparison.Ordinal);
+    }
 }
