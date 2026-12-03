@@ -177,7 +177,7 @@
   };
   var CONTROLS = { plugins: 'Plugin load state', gpu: 'GPU', defaultVersion: 'Version served by default', clientAddress: 'Real client addresses', expectedSettings: 'Expected settings' };
   var root = document.getElementById('HealfinConfigPage');
-  var page = { summary: null, config: null, notes: {}, open: {}, focusRun: null, lastTitle: '' };
+  var page = { summary: null, config: null, notes: {}, open: {}, lastTitle: '' };
   // Probes whose measure is under way: a second activation is ignored until it ends.
   var pending = {};
   // Heavy probes walk the whole library, so a running one says it may take a while.
@@ -521,11 +521,20 @@
     }
   }
 
+  // A re-render replaces every row, so focus on a Run or a row goes back to the element of the same id: a measure
+  // ending elsewhere never drops it.
+  function refreshProbes(s) {
+    var had = document.activeElement;
+    var keep = had && had.id && /^hf-(run|p)-/.test(had.id) && root.contains(had) ? had.id : null;
+    renderProbes(s);
+    if (keep) { focusOn(keep); }
+  }
+
   // The header title is announced when it changes, and on every explicit refresh.
   function loadSummary(always) {
     return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(function (s) {
       page.summary = s;
-      renderProbes(s);
+      refreshProbes(s);
       return renderHeader(s);
     }, function (r) {
       page.summary = null;
@@ -554,7 +563,6 @@
   function runProbe(id, button) {
     if (pending[id]) { return; }
     pending[id] = true;
-    page.focusRun = id;
     delete page.notes[id];
     runLabel(button, id);
     if (HEAVY.indexOf(id) >= 0) {
@@ -572,19 +580,20 @@
       .then(function (why) {
         delete pending[id];
         if (why) { page.notes[id] = { text: why, refused: true }; } else { delete page.notes[id]; }
+        // A focus kept on this Run follows the re-render; focus is only given back when it was lost, so an
+        // administrator who moved to the policy during a long measure keeps their place.
+        var lost = !document.activeElement || document.activeElement === document.body;
         return loadSummary().then(function () {
           announce(why || id + ' measured.');
-          focusRun(id);
+          if (lost) { focusOn('hf-run-' + encodeURIComponent(id)); }
         });
       });
   }
 
-  // After the re-render, focus goes back to the Run of the same probe, wherever its row now sits.
-  function focusRun(id) {
-    if (page.focusRun !== id) { return; }
-    page.focusRun = null;
-    var target = $('hf-run-' + encodeURIComponent(id)) || $('hf-p-' + encodeURIComponent(id));
-    if (!target || !root.contains(target)) { return; }
+  // Focuses a Run, or its row once the Run is gone (a disabled probe), wherever the row now sits.
+  function focusOn(id) {
+    var target = $(id) || $(id.replace(/^hf-run-/, 'hf-p-'));
+    if (!target || !root.contains(target) || target === document.activeElement) { return; }
     var box = target.closest('details');
     if (box && !box.open) { box.open = true; }
     target.focus();
@@ -593,7 +602,7 @@
   function renderPolicy(c) {
     page.config = c;
     // The starting header quotes the grace delay, which only the policy knows.
-    if (page.summary) { renderHeader(page.summary); renderProbes(page.summary); }
+    if (page.summary) { renderHeader(page.summary); refreshProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
     LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
     var box = $('hf-checklist-off');

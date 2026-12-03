@@ -388,4 +388,21 @@ public class ConfigPageTests
             Function("refusal"),
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ProbeList_KeepsFocusOnTheSameElementAcrossARerender()
+    {
+        var render = Function("refreshProbes");
+        Assert.StartsWith("{ var had = document.activeElement;", render, StringComparison.Ordinal);
+        Assert.Contains("if (keep) { focusOn(keep); }", render, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Run_GivesFocusBackOnlyWhenItWasLost()
+    {
+        var run = Function("runProbe");
+        Assert.Contains("var lost = !document.activeElement || document.activeElement === document.body;", run, StringComparison.Ordinal);
+        Assert.Contains("if (lost) { focusOn('hf-run-' + encodeURIComponent(id)); }", run, StringComparison.Ordinal);
+        Assert.DoesNotContain("focusRun", Page(), StringComparison.Ordinal);
+    }
 }
