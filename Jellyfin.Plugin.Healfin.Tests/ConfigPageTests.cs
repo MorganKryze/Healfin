@@ -121,10 +121,23 @@ public class ConfigPageTests
     public void Page_InsertsServerValuesAsTextOnly()
     {
         var page = Page();
-        foreach (var sink in new[] { "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function" })
+        var sinks = new[]
         {
-            Assert.DoesNotContain(sink, page, StringComparison.Ordinal);
+            "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "createContextualFragment", "DOMParser",
+            "parseFromString", "srcdoc", "javascript:", @"\beval\s*\(", @"new\s+Function\b",
+            // An inline handler set from script, or a timer given code as a string.
+            @"setAttribute\(\s*['""]on", @"setAttributeNS\(", @"\bset(Timeout|Interval)\(\s*['""]",
+        };
+        foreach (var sink in sinks)
+        {
+            Assert.False(Regex.IsMatch(page, sink, RegexOptions.IgnoreCase), "the page parses or runs text through " + sink);
         }
+
+        // Every link target, in markup or script, is a constant in-page fragment: a server value never becomes a URL.
+        var targets = Regex.Matches(page, @"(\bhref\s*=\s*|setAttribute\(\s*['""](xlink:)?href['""]\s*,\s*)(?<value>.{0,2})", RegexOptions.IgnoreCase)
+            .Select(m => m.Groups["value"].Value).ToList();
+        Assert.NotEmpty(targets);
+        Assert.All(targets, v => Assert.True(v is "'#" or "\"#", "a link target does not start with a constant #: " + v));
     }
 
     [Fact]
