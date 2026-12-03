@@ -339,4 +339,13 @@ public class ConfigPageTests
     {
         Assert.StartsWith("{ if (pending[id]) { return; } pending[id] = true;", Function("runProbe"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Run_GivesWayToASentenceOnADisabledProbe()
+    {
+        Assert.StartsWith(
+            "{ if (p.disabled) { return el('p', 'hf-off-run', 'Disabled until Jellyfin restarts.'); }",
+            Function("runButton"),
+            StringComparison.Ordinal);
+    }
 }
