@@ -678,6 +678,13 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void PolicyFields_AreAtLeast44PixelsTall()
+    {
+        // The native emby-input renders 39 px tall, under the 44 px target every Healfin control keeps.
+        Assert.Matches(@"#HealfinConfigPage input\[is=""emby-input""\]\{[^}]*min-height:44px", Style());
+    }
+
+    [Fact]
     public void Page_NeverOpensADialog()
     {
         var script = Script();

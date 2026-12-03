@@ -111,6 +111,8 @@
   #HealfinConfigPage .hf-ferr .hf-i{margin-top:2px}
   #HealfinConfigPage input[aria-invalid="true"]{border:2px solid #c62828}
   #HealfinConfigPage .checkboxContainer{min-height:48px;display:flex;align-items:center;margin:0}
+  /* The native field renders 39 px tall, under the 44 px target. */
+  #HealfinConfigPage input[is="emby-input"]{min-height:44px}
   /* The native submit color under white text reads 2.9:1; black text on it reads 7.3:1. */
   #HealfinConfigPage .button-submit{color:#000}
   @media (prefers-reduced-motion:reduce){#HealfinConfigPage *{transition:none;animation:none;scroll-behavior:auto}}
