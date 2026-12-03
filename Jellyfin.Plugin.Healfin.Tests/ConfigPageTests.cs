@@ -488,6 +488,23 @@ public class ConfigPageTests
         Assert.All(rows, id => Assert.Contains("<fieldset id=\"hf-sec-" + id + "\">", page, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void PolicyVerdicts_FollowTheSummaryAndClearWhenItIsUnreadable()
+    {
+        // Left as they were, the legends and the index would keep their last ok while the header says unreadable.
+        var load = Function("loadSummary");
+        var split = load.IndexOf("}, function (r) {", StringComparison.Ordinal);
+        Assert.True(split > 0, "the failure handler of loadSummary is missing");
+        var read = load[..split];
+        var unreadable = load[split..load.IndexOf("}).then(function (title)", split, StringComparison.Ordinal)];
+        Assert.Contains("renderSectionVerdicts(s);", read, StringComparison.Ordinal);
+        Assert.Contains("renderIndex(page.config, s);", read, StringComparison.Ordinal);
+        Assert.Contains("renderSectionVerdicts(null);", unreadable, StringComparison.Ordinal);
+        Assert.Contains("renderIndex(page.config, null);", unreadable, StringComparison.Ordinal);
+        // With no summary, a section shows no verdict at all rather than a stale one.
+        Assert.Contains("if (!s) { return box; }", Function("sectionState"), StringComparison.Ordinal);
+    }
+
     private static string[] Fields(string code) =>
         Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
 
