@@ -130,7 +130,7 @@ public class ConfigPageTests
         foreach (var label in new[]
                  {
                      "need a look", "probes ok", "Summary unreadable (HTTP ", "Dashboard, Logs", "Starting",
-                     "Not stable yet", "Stable since", "Updated", "hf-live", "role", "alert",
+                     "Not stable yet", "Stable since", "Updated", "hf-live",
                  })
         {
             Assert.Contains(label, page, StringComparison.Ordinal);
@@ -143,5 +143,13 @@ public class ConfigPageTests
         var body = Function("globalVerdict");
         Assert.Contains("if (active.length === 0) { return 'unknown'; }", body, StringComparison.Ordinal);
         Assert.DoesNotContain("return 'ok'", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnreadableSummary_IsAnnouncedAsAnAlert()
+    {
+        Assert.Contains("section.setAttribute('role', 'alert');", Function("renderUnreadable"), StringComparison.Ordinal);
+        // Every other state clears the role again, so only the error interrupts.
+        Assert.Contains("section.removeAttribute('role');", Function("head"), StringComparison.Ordinal);
     }
 }
