@@ -50,6 +50,8 @@
   #HealfinConfigPage .hf-list{list-style:none;margin:0;padding:0}
   #HealfinConfigPage .hf-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v a" "b b";gap:6px 16px;padding:14px 0 16px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);align-items:center}
   #HealfinConfigPage .hf-row:focus{outline:none}
+  #HealfinConfigPage .hf-row:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  @container hfp (min-width:700px){#HealfinConfigPage .hf-row{grid-template-columns:7.5rem minmax(0,1fr) 7.5rem;grid-template-areas:"v b a";align-items:start;padding:20px 0}}
   #HealfinConfigPage .hf-v{grid-area:v}
   #HealfinConfigPage .hf-b{grid-area:b;min-width:0}
   #HealfinConfigPage .hf-a{grid-area:a;justify-self:end}
@@ -59,6 +61,10 @@
   #HealfinConfigPage .hf-age{font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums}
   #HealfinConfigPage .hf-mark{align-self:center;font-size:.8125rem;font-weight:600;border:1px solid currentColor;border-radius:999px;padding:1px 10px;opacity:.85}
   #HealfinConfigPage .hf-why{margin:4px 0 0;max-width:70ch;font-size:1.0625rem;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-note{margin:12px 0 0;font-size:.9375rem;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;max-width:70ch;overflow-wrap:anywhere}
+  #HealfinConfigPage .hf-note .hf-i{margin-top:3px;opacity:.8}
+  #HealfinConfigPage .hf-off-run{margin:0;max-width:7.5rem;font-size:.875rem;opacity:.8;text-align:right}
+  #HealfinConfigPage .hf-btn[aria-disabled="true"]{cursor:progress;opacity:.85}
   #HealfinConfigPage .hf-fold{margin-top:8px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent)}
   #HealfinConfigPage .hf-fold[open]{border-bottom:1px solid color-mix(in srgb,currentColor 25%,transparent)}
   #HealfinConfigPage .hf-fold summary{list-style:none;cursor:pointer;min-height:56px;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:10px 0}
@@ -172,6 +178,10 @@
   var CONTROLS = { plugins: 'Plugin load state', gpu: 'GPU', defaultVersion: 'Version served by default', clientAddress: 'Real client addresses', expectedSettings: 'Expected settings' };
   var root = document.getElementById('HealfinConfigPage');
   var page = { summary: null, config: null, notes: {}, open: {}, focusRun: null, lastTitle: '' };
+  // Probes whose measure is under way: a second activation is ignored until it ends.
+  var pending = {};
+  // Heavy probes walk the whole library, so a running one says it may take a while.
+  var HEAVY = ['images', 'reconcile', 'watched'];
   var loading = false;
 
   function $(id) { return document.getElementById(id); }
@@ -393,16 +403,46 @@
     age.className = 'hf-age';
     line.appendChild(age);
     reasonLines(p).forEach(function (text) { body.appendChild(el('p', 'hf-why', text)); });
+    if (page.notes[p.id]) { body.appendChild(note(page.notes[p.id])); }
     var action = el2(row, 'div', 'hf-a');
-    if (!noRun) {
-      var run = el('button', 'hf-btn', 'Run');
-      run.type = 'button';
-      run.setAttribute('is', 'emby-button');
-      run.setAttribute('aria-label', 'Run ' + p.id);
-      run.addEventListener('click', function () { runProbe(p.id, run); });
-      action.appendChild(run);
-    }
+    if (!noRun) { action.appendChild(runButton(p)); }
     return row;
+  }
+
+  // A sentence under the row, kept in page.notes so a re-render does not lose it. A refusal carries the unknown shape.
+  function note(n) {
+    var line = el('p', 'hf-note');
+    line.setAttribute('role', 'status');
+    if (n.refused) { line.appendChild(icon('unknown')); }
+    line.appendChild(el('span', null, n.text));
+    return line;
+  }
+
+  // The visible word stays first in the accessible name ("Run images"); a disabled probe gets a sentence instead,
+  // as the server refuses it until Jellyfin restarts.
+  function runButton(p) {
+    if (p.disabled) { return el('p', 'hf-off-run', 'Disabled until Jellyfin restarts.'); }
+    var run = el('button', 'hf-btn');
+    run.type = 'button';
+    run.setAttribute('is', 'emby-button');
+    run.id = 'hf-run-' + encodeURIComponent(p.id);
+    runLabel(run, p.id);
+    run.addEventListener('click', function () { runProbe(p.id, run); });
+    return run;
+  }
+
+  // Running stays focusable: aria-disabled, never disabled, so focus does not drop to the page.
+  function runLabel(button, id) {
+    button.textContent = '';
+    button.appendChild(document.createTextNode(pending[id] ? 'Running…' : 'Run'));
+    button.appendChild(el('span', 'hf-sr', ' ' + id));
+    if (pending[id]) {
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-busy', 'true');
+    } else {
+      button.removeAttribute('aria-disabled');
+      button.removeAttribute('aria-busy');
+    }
   }
 
   function el2(parent, tagName, cls) { return parent.appendChild(el(tagName, cls)); }
@@ -496,15 +536,58 @@
     });
   }
 
+  // The 409 bodies the server sends: three JSON strings, or the probe itself once it is disabled. Anything else is
+  // shown as received, as text.
+  function refusal(status, bodyText) {
+    var body = bodyText == null ? '' : String(bodyText);
+    if (status === 409) {
+      var value = null;
+      try { value = JSON.parse(body); } catch (e) { value = null; }
+      if (value === 'server not stable yet') { return 'Not run: Jellyfin is still starting. Run works once startup completes.'; }
+      if (value === 'a probe is already running') { return 'Not run: another measure is running. Try again in a few minutes.'; }
+      if (value === 'server not idle: heavy probes wait') { return 'Not run: the server is not idle (playback, scan or task). Heavy probes wait for idle.'; }
+      if (value && typeof value === 'object' && value.disabled === true) { return 'Not run: this probe is disabled until Jellyfin restarts.'; }
+    }
+    return 'Not run (HTTP ' + (status || 0) + ')' + (body ? ': ' + body.slice(0, 300) : '');
+  }
+
   function runProbe(id, button) {
-    button.disabled = true;
+    if (pending[id]) { return; }
+    pending[id] = true;
+    page.focusRun = id;
+    delete page.notes[id];
+    runLabel(button, id);
+    if (HEAVY.indexOf(id) >= 0) {
+      page.notes[id] = { text: 'Measuring ' + id + '. Large libraries take a few minutes.', refused: false };
+      var row = $('hf-p-' + encodeURIComponent(id));
+      if (row) { row.querySelector('.hf-b').appendChild(note(page.notes[id])); }
+    }
+    announce('Measuring ' + id + '.');
     ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Healfin/Probes/' + encodeURIComponent(id) + '/Run'), dataType: 'json' })
-      .catch(function (r) {
-        var why = r && r.status === 409 ? 'not now: the server is starting, busy, or the probe is already running or disabled' : 'the measure failed';
-        Dashboard.alert({ title: 'Healfin', message: id + ': ' + why + '.' });
+      .then(function () { return null; }, function (r) {
+        var status = r && r.status;
+        if (!r || typeof r.text !== 'function') { return refusal(status, null); }
+        return r.text().then(function (t) { return refusal(status, t); }, function () { return refusal(status, null); });
       })
-      .then(loadSummary)
-      .then(function () { button.disabled = false; });
+      .then(function (why) {
+        delete pending[id];
+        if (why) { page.notes[id] = { text: why, refused: true }; } else { delete page.notes[id]; }
+        return loadSummary().then(function () {
+          announce(why || id + ' measured.');
+          focusRun(id);
+        });
+      });
+  }
+
+  // After the re-render, focus goes back to the Run of the same probe, wherever its row now sits.
+  function focusRun(id) {
+    if (page.focusRun !== id) { return; }
+    page.focusRun = null;
+    var target = $('hf-run-' + encodeURIComponent(id)) || $('hf-p-' + encodeURIComponent(id));
+    if (!target || !root.contains(target)) { return; }
+    var box = target.closest('details');
+    if (box && !box.open) { box.open = true; }
+    target.focus();
   }
 
   function renderPolicy(c) {

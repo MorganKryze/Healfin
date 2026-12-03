@@ -310,4 +310,27 @@ public class ConfigPageTests
         Assert.DoesNotContain("hf-table", page, StringComparison.Ordinal);
         Assert.DoesNotContain("<table", page, StringComparison.Ordinal);
     }
+    [Fact]
+    public void Run_ExplainsEachRefusalInPlainWords()
+    {
+        var page = Page();
+        foreach (var text in new[]
+        {
+            "Not run: Jellyfin is still starting. Run works once startup completes.",
+            "Not run: another measure is running. Try again in a few minutes.",
+            "Not run: the server is not idle (playback, scan or task). Heavy probes wait for idle.",
+            "Not run: this probe is disabled until Jellyfin restarts.",
+            "Not run (HTTP ",
+            "Running…",
+            "Disabled until Jellyfin restarts.",
+            "aria-disabled",
+            "role",
+            "status",
+        })
+        {
+            Assert.Contains(text, page, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("Dashboard.alert", Function("runProbe"), StringComparison.Ordinal);
+    }
 }

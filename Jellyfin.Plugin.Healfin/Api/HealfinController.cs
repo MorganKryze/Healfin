@@ -40,20 +40,25 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     [HttpGet("Checklist")]
     public IActionResult GetChecklist() => GetProbe("checklist");
 
+    // The 409 bodies of Run: the admin page tells the refusals apart by these exact strings.
+    internal const string NotStableBody = "server not stable yet";
+    internal const string BusyBody = "a probe is already running";
+    internal const string NotIdleBody = "server not idle: heavy probes wait";
+
     /// <summary>Measure now. 409 while the server is starting, while the probe (or another heavy one) runs, or once it is disabled.</summary>
     [HttpPost("Probes/{id}/Run")]
     public async Task<ActionResult<ProbeView>> RunProbe(string id, CancellationToken cancellationToken)
     {
         if (runner.StableSince is null)
         {
-            return Conflict("server not stable yet");
+            return Conflict(NotStableBody);
         }
 
         return await runner.RunNowAsync(id, cancellationToken).ConfigureAwait(false) switch
         {
             RunOutcome.NotFound => NotFound(),
-            RunOutcome.Busy => Conflict("a probe is already running"),
-            RunOutcome.NotIdle => Conflict("server not idle: heavy probes wait"),
+            RunOutcome.Busy => Conflict(BusyBody),
+            RunOutcome.NotIdle => Conflict(NotIdleBody),
             RunOutcome.Disabled => Conflict(runner.View(id)),
             _ => runner.View(id)!,
         };
