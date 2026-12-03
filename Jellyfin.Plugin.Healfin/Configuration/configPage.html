@@ -387,7 +387,7 @@
     var line = el2(body, 'div', 'hf-nl');
     line.appendChild(el('h4', 'hf-name', p.id));
     if (p.stale) { line.appendChild(el('span', 'hf-mark', 'Stale')); }
-    if (p.disabled) { line.appendChild(el('span', 'hf-mark', 'Disabled until restart')); }
+    if (p.disabled) { line.appendChild(el('span', 'hf-mark', 'Disabled')); }
     var age = relTime(p.measuredAt);
     age.className = 'hf-age';
     line.appendChild(age);

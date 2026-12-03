@@ -229,8 +229,10 @@ public class ConfigPageTests
     public void ProbeList_MarksStaleAndDisabledProbes()
     {
         var row = Function("probeRow");
-        Assert.Contains("'Stale'", row, StringComparison.Ordinal);
-        Assert.Contains("'Disabled until restart'", row, StringComparison.Ordinal);
+        Assert.Contains("if (p.stale) { line.appendChild(el('span', 'hf-mark', 'Stale')); }", row, StringComparison.Ordinal);
+        // The mark promises nothing: the sentence about the restart takes the place of Run instead.
+        Assert.Contains("if (p.disabled) { line.appendChild(el('span', 'hf-mark', 'Disabled')); }", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("Disabled until restart", Page(), StringComparison.Ordinal);
         Assert.Contains("row.tabIndex = -1;", row, StringComparison.Ordinal);
     }
 
