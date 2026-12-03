@@ -714,9 +714,11 @@
     pending[id] = true;
     delete page.notes[id];
     runLabel(button, id);
+    // The note of the last Run (a refusal) goes now, not at the next render, which waits for the measure.
+    var row = $('hf-p-' + encodeURIComponent(id));
+    var shown = row && row.querySelector('.hf-note'); if (shown) { shown.parentNode.removeChild(shown); }
     if (HEAVY.indexOf(id) >= 0) {
       page.notes[id] = { text: 'Measuring ' + id + '. Large libraries take a few minutes.', refused: false };
-      var row = $('hf-p-' + encodeURIComponent(id));
       if (row) { row.querySelector('.hf-b').appendChild(note(page.notes[id])); }
     }
     announce('Measuring ' + id + '.');

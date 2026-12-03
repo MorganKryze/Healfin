@@ -695,6 +695,16 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void Run_RemovesTheNoteAlreadyShownInTheRow()
+    {
+        // A retried Run must not leave the last refusal on screen next to the new measure.
+        var run = Function("runProbe");
+        var removed = run.IndexOf("var shown = row && row.querySelector('.hf-note'); if (shown) { shown.parentNode.removeChild(shown); }", StringComparison.Ordinal);
+        Assert.True(removed >= 0, "runProbe must remove the note shown in the row");
+        Assert.True(removed < run.IndexOf("if (HEAVY.indexOf(id) >= 0)", StringComparison.Ordinal), "the old note goes before a new one is added");
+    }
+
+    [Fact]
     public void Page_NeverOpensADialog()
     {
         var script = Script();
