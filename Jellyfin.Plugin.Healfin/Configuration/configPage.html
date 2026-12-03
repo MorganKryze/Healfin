@@ -83,6 +83,9 @@
   #HealfinConfigPage textarea{width:100%;box-sizing:border-box;min-height:5.5em;font-family:monospace;padding:.5em}
   #HealfinConfigPage fieldset{border:1px solid rgba(128,128,128,.3);border-radius:.4em;margin:0 0 1.2em;padding:.6em 1em}
   #HealfinConfigPage legend{padding:0 .4em;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+  /* In-page links scroll their target to the top, under the dashboard's fixed bar (up to 64px): a field also keeps its label in sight. */
+  #HealfinConfigPage fieldset,#HealfinConfigPage .hf-row{scroll-margin-top:5rem}
+  #HealfinConfigPage input{scroll-margin-top:7rem}
   #HealfinConfigPage fieldset:focus{outline:none}
   #HealfinConfigPage fieldset:focus-visible{outline:2px solid currentColor;outline-offset:2px}
   #HealfinConfigPage .hf-sec-st{display:inline-flex;align-items:center;gap:8px;font-size:.875rem;font-weight:600}

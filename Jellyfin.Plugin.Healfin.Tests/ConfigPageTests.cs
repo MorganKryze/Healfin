@@ -505,6 +505,21 @@ public class ConfigPageTests
         Assert.Contains("if (!s) { return box; }", Function("sectionState"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void InPageLinkTargets_LandBelowTheDashboardHeader()
+    {
+        // goTo scrolls a target to the top of the view, where the dashboard's fixed bar sits: without a margin the
+        // focused field or legend ends up under it.
+        var css = Regex.Replace(Style(), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+        var scrolled = Regex.Matches(css, @"(?<selectors>[^{}]*)\{[^}]*scroll-margin-top:\s*[1-9][^}]*\}")
+            .SelectMany(m => m.Groups["selectors"].Value.Split(',').Select(s => s.Trim()))
+            .ToList();
+        foreach (var target in new[] { "fieldset", "input", ".hf-row" })
+        {
+            Assert.Contains("#HealfinConfigPage " + target, scrolled);
+        }
+    }
+
     private static string[] Fields(string code) =>
         Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
 
