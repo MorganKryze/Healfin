@@ -253,6 +253,14 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void ProbeList_FoldsOnlyFreshOkProbes()
+    {
+        // The fold reads "N probes ok": only what shows ok may go there. While starting, everything but off waits.
+        Assert.Contains("var folded = probes.filter(function (p) { return starting ? shown(p) !== 'off' : !needsLook(p); });", Function("renderProbes"), StringComparison.Ordinal);
+        Assert.Equal("{ return shown(p) !== 'ok'; }", Function("needsLook"));
+    }
+
+    [Fact]
     public void ProbeList_SplitsOnlyChecklistReasons()
     {
         var body = Function("reasonLines");
