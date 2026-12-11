@@ -557,9 +557,11 @@ public class ConfigPageTests
         Assert.Contains("var named = reasonLines(p).map(function (l) { return l.split(':')[0]; });", line, StringComparison.Ordinal);
         Assert.Contains("var on = controlsOn(c, named);", line, StringComparison.Ordinal);
         Assert.Contains("(!named || named.indexOf(k) >= 0)", Function("controlsOn"), StringComparison.Ordinal);
+        Assert.Contains("if (on.length === 0) { on = controlsOn(c); }", line, StringComparison.Ordinal);
 
         // Header names are read as a list, not run together.
         Assert.Contains("if (i > 0) { g.appendChild(el('span', 'hf-ann-c', ',')); }", Function("names"), StringComparison.Ordinal);
+        Assert.Matches(@"#HealfinConfigPage \.hf-ann-c\{[^}]*margin:0 10px 0 -10px", Style());
     }
 
     [Fact]
