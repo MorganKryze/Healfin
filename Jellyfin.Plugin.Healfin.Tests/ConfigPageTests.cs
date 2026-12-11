@@ -173,11 +173,12 @@ public class ConfigPageTests
     }
 
     [Fact]
-    public void UnreadableSummary_IsAnnouncedAsAnAlert()
+    public void Script_AnnouncesOnlyThroughTheOneLiveRegion()
     {
-        Assert.Contains("section.setAttribute('role', 'alert');", Function("renderUnreadable"), StringComparison.Ordinal);
-        // Every other state clears the role again, so only the error interrupts.
-        Assert.Contains("section.removeAttribute('role');", Function("head"), StringComparison.Ordinal);
+        // #hf-live is the only channel: a role set by the script (a status per note, an alert on the header) is
+        // re-created on every rebuild and makes a screen reader read the same outcome twice.
+        Assert.DoesNotContain("setAttribute('role'", Script(), StringComparison.Ordinal);
+        Assert.Contains("announce(title);", Function("loadSummary"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -375,9 +376,10 @@ public class ConfigPageTests
     }
 
     [Fact]
-    public void RunNote_IsReadAsAStatus()
+    public void RunRefusal_IsAnnouncedWithoutTheRawBody()
     {
-        Assert.Contains("line.setAttribute('role', 'status');", Function("note"), StringComparison.Ordinal);
+        // The note keeps up to 300 characters of the body; the live region says only "Not run (HTTP n)".
+        Assert.Contains("var said = why ? why.replace(/^(Not run \\(HTTP \\d+\\)): [\\s\\S]*$/, '$1') : id + ' measured.';", Function("runProbe"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -411,7 +413,7 @@ public class ConfigPageTests
     {
         Assert.Contains("if (lead) { announce(changed ? lead + ' ' + title : lead); } else if (changed) { announce(title); }", Function("loadSummary"), StringComparison.Ordinal);
         var run = Function("runProbe");
-        Assert.Contains("return loadSummary(false, why || id + ' measured.')", run, StringComparison.Ordinal);
+        Assert.Contains("return loadSummary(false, said)", run, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(run, @"announce\("));
     }
 
