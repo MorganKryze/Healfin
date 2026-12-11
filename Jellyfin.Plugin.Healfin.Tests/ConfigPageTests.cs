@@ -156,7 +156,7 @@ public class ConfigPageTests
         var page = Page();
         foreach (var label in new[]
                  {
-                     "need a look", "probes ok", "Summary unreadable (HTTP ", "Dashboard, Logs", "Starting",
+                     "need a look", "probes ok", "Summary unreadable (", "Dashboard, Logs", "Starting",
                      "Not stable yet", "Stable since", "Updated", "hf-live",
                  })
         {
@@ -320,7 +320,7 @@ public class ConfigPageTests
             "Not run: another measure is running. Try again in a few minutes.",
             "Not run: the server is not idle (playback, scan or task). Heavy probes wait for idle.",
             "Not run: this probe is disabled until Jellyfin restarts.",
-            "Not run (HTTP ",
+            "Not run (",
             "Running…",
             "Disabled until Jellyfin restarts.",
         })
@@ -350,7 +350,7 @@ public class ConfigPageTests
     public void Run_ShowsAnUnknownRefusalWithTheBodyReceived()
     {
         Assert.EndsWith(
-            "return 'Not run (HTTP ' + (status || 0) + ')' + (body ? ': ' + body.slice(0, 300) : ''); }",
+            "return 'Not run (' + httpText(status) + ')' + (body ? ': ' + body.slice(0, 300) : ''); }",
             Function("refusal"),
             StringComparison.Ordinal);
     }
@@ -711,5 +711,43 @@ public class ConfigPageTests
         Assert.DoesNotContain("Dashboard.alert", script);
         Assert.DoesNotContain("alert(", script);
         Assert.DoesNotContain("confirm(", script);
+    }
+
+    [Fact]
+    public void Page_FormatsEveryPolicyNumber_AndCountsEveryFailValue()
+    {
+        // num() is the one door for a number: thousands separators, no float noise such as 0.30000000000000004.
+        Assert.Contains("toLocaleString", Function("num"), StringComparison.Ordinal);
+        Assert.Contains("num(n)", Function("count"), StringComparison.Ordinal);
+
+        // No policy value reaches the text raw, and a fail value gets its plural like a warn value.
+        foreach (var name in new[] { "thresholdLine", "renderIndex" })
+        {
+            var body = Function(name);
+            Assert.DoesNotMatch(@"\+ c\.\w+ \+", body);
+            Assert.DoesNotMatch(@"\+ c\.\w+;", body);
+        }
+
+        var line = Function("thresholdLine");
+        Assert.Contains("count(c.ImagesFailLost, 'lost image', 'lost images')", line, StringComparison.Ordinal);
+        Assert.Contains("count(c.ReconcileFailCount, 'file', 'files')", line, StringComparison.Ordinal);
+        Assert.Contains("count(c.WatchedFailLost, 'couple', 'couples')", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Page_SaysNoResponse_WhenARequestGotNoStatus()
+    {
+        var http = Function("httpText");
+        Assert.Contains("'HTTP ' + status", http, StringComparison.Ordinal);
+        Assert.Contains("'no response'", http, StringComparison.Ordinal);
+
+        // Every path that names a failed request goes through httpText: none prints HTTP 0.
+        Assert.DoesNotContain("|| 0)", Script(), StringComparison.Ordinal);
+        foreach (var name in new[] { "renderUnreadable", "refusal", "renderPolicyUnreadable", "save" })
+        {
+            var body = Function(name);
+            Assert.Contains("httpText(", body, StringComparison.Ordinal);
+            Assert.DoesNotContain("'HTTP '", body, StringComparison.Ordinal);
+        }
     }
 }
