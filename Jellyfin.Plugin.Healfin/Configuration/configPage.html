@@ -39,6 +39,7 @@
   #HealfinConfigPage .hf-ann-g{display:inline-flex;flex-wrap:wrap;align-items:center}
   #HealfinConfigPage .hf-ann-g b{margin:0 8px 0 6px}
   #HealfinConfigPage .hf-ann-g .hf-i{width:20px;height:20px}
+  #HealfinConfigPage .hf-ann-c{margin:0 10px 0 -10px}
   #HealfinConfigPage .hf-ann-a{color:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin-right:10px}
   #HealfinConfigPage .hf-metatext{margin:0;font-size:.875rem;font-variant-numeric:tabular-nums}
   #HealfinConfigPage .hf-band-ok .hf-metatext,#HealfinConfigPage .hf-band-unknown .hf-metatext,#HealfinConfigPage .hf-error .hf-metatext{opacity:.8}
@@ -160,6 +161,7 @@
     </fieldset>
     <fieldset id="hf-sec-reconcile">
       <legend><span>Files on disk and database</span><span id="hf-st-reconcile" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the reconcile probe.</p>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileWarnCount">Warn from (files)</label><input is="emby-input" type="number" id="hf-ReconcileWarnCount" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileFailCount">Fail from (files)</label><input is="emby-input" type="number" id="hf-ReconcileFailCount" min="1" required></div>
@@ -171,6 +173,7 @@
     </fieldset>
     <fieldset id="hf-sec-images">
       <legend><span>Images</span><span id="hf-st-images" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the images probe.</p>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-ImagesWarnLost">Warn from (lost)</label><input is="emby-input" type="number" id="hf-ImagesWarnLost" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailLost">Fail from (lost)</label><input is="emby-input" type="number" id="hf-ImagesFailLost" min="1" required></div>
@@ -179,6 +182,7 @@
     </fieldset>
     <fieldset id="hf-sec-watched">
       <legend><span>Watched state</span><span id="hf-st-watched" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the watched probe.</p>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-WatchedWarnLost">Warn from (couples)</label><input is="emby-input" type="number" id="hf-WatchedWarnLost" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailLost">Fail from (couples)</label><input is="emby-input" type="number" id="hf-WatchedFailLost" min="1" required></div>
@@ -378,7 +382,8 @@
       var g = el('span', 'hf-ann-g');
       g.appendChild(icon(v));
       g.appendChild(el('b', null, WORDS[v] + ':'));
-      group.forEach(function (p) {
+      group.forEach(function (p, i) {
+        if (i > 0) { g.appendChild(el('span', 'hf-ann-c', ',')); }
         var a = el('a', 'hf-ann-a', p.id);
         a.href = '#hf-p-' + encodeURIComponent(p.id);
         g.appendChild(a);
@@ -464,9 +469,10 @@
   function count(n, one, many) { return n + ' ' + plural(Number(n), one, many); }
 
   // The controls the checklist probe still checks, by their labels.
-  function controlsOn(c) {
+  // The labels of the controls on, restricted to the keys in named when given.
+  function controlsOn(c, named) {
     var off = (c.ChecklistOff || []).map(function (x) { return String(x).toLowerCase(); });
-    return Object.keys(CONTROLS).filter(function (k) { return off.indexOf(k.toLowerCase()) < 0; })
+    return Object.keys(CONTROLS).filter(function (k) { return off.indexOf(k.toLowerCase()) < 0 && (!named || named.indexOf(k) >= 0); })
       .map(function (k) { return CONTROLS[k]; });
   }
 
@@ -488,7 +494,10 @@
     } else if (p.id === 'busy') {
       text = 'Policy: a WAL of ' + c.WalNoGoMegabytes + ' MiB blocks a restart.';
     } else {
-      var on = controlsOn(c);
+      // Each reason line reads "<control>: <finding>"; a reason naming no control on falls back to all of them.
+      var named = reasonLines(p).map(function (l) { return l.split(':')[0]; });
+      var on = controlsOn(c, named);
+      if (on.length === 0) { on = controlsOn(c); }
       text = on.length === 0 ? 'Policy: all 5 checklist controls are off.'
         : on.length === 1 ? 'Policy: the control ' + quoted(on) + ' is on.'
           : 'Policy: the controls ' + quoted(on) + ' are on.';

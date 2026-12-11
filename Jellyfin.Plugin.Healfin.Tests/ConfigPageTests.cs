@@ -543,6 +543,26 @@ public class ConfigPageTests
         Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
+    public void GovernedSections_FollowTheValidatedMockup()
+    {
+        // Each governed legend says which probe judges it.
+        var page = Page();
+        foreach (var id in new[] { "reconcile", "images", "watched", "checklist" })
+        {
+            Assert.Contains("<p class=\"fieldDescription\">Judged by the " + id + " probe.", page, StringComparison.Ordinal);
+        }
+
+        // The checklist line names the controls behind the finding, not every control on.
+        var line = Function("thresholdLine");
+        Assert.Contains("var named = reasonLines(p).map(function (l) { return l.split(':')[0]; });", line, StringComparison.Ordinal);
+        Assert.Contains("var on = controlsOn(c, named);", line, StringComparison.Ordinal);
+        Assert.Contains("(!named || named.indexOf(k) >= 0)", Function("controlsOn"), StringComparison.Ordinal);
+
+        // Header names are read as a list, not run together.
+        Assert.Contains("if (i > 0) { g.appendChild(el('span', 'hf-ann-c', ',')); }", Function("names"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThresholdLines_QuoteTheFieldsOfTheirOwnProbe()
     {
         // A line that quoted another section's value would state a threshold the probe is not judged by.
