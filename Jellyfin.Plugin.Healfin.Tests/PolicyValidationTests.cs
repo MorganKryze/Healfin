@@ -64,6 +64,19 @@ public class PolicyValidationTests
         }
     }
 
+    // the page's percent inputs step by 0.1, so one step past an edge is 0.1 away
+    [Theory]
+    [InlineData(nameof(PluginConfiguration.ReconcileFailPercent))]
+    [InlineData(nameof(PluginConfiguration.ImagesFailPoints))]
+    [InlineData(nameof(PluginConfiguration.WatchedFailPercent))]
+    public void APercent_PassesAtItsEdges_AndFailsOneTenthPast(string name)
+    {
+        Assert.Empty(Faults(c => Set(c, name, 0)));
+        Assert.Empty(Faults(c => Set(c, name, 100)));
+        Assert.Equal([name], Faults(c => Set(c, name, -0.1)));
+        Assert.Equal([name], Faults(c => Set(c, name, 100.1)));
+    }
+
     [Theory]
     [InlineData(nameof(PluginConfiguration.ReconcileFailCount), nameof(PluginConfiguration.ReconcileWarnCount))]
     [InlineData(nameof(PluginConfiguration.ImagesFailLost), nameof(PluginConfiguration.ImagesWarnLost))]
