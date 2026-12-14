@@ -419,7 +419,7 @@
   }
 
   function renderUnreadable(httpStatus) {
-    var title = httpStatus ? 'Summary unreadable (HTTP ' + httpStatus + ')' : 'Summary unreadable (no response)';
+    var title = 'Summary unreadable (' + httpText(httpStatus) + ')';
     var section = head('unreadable', null, false, title, 'Retry');
     section.className = 'hf-band hf-error';
     var mark = el('span', 'hf-err-i');
@@ -464,7 +464,13 @@
     return row;
   }
 
-  function count(n, one, many) { return n + ' ' + plural(Number(n), one, many); }
+  // ponytail: the browser's locale formats the digits; the words stay English.
+  function num(n) { return Number(n).toLocaleString(); }
+
+  function count(n, one, many) { return num(n) + ' ' + plural(Number(n), one, many); }
+
+  // A request that never got an answer has no status: it reads 'no response', never 'HTTP 0'.
+  function httpText(status) { return status ? 'HTTP ' + status : 'no response'; }
 
   // The controls the checklist probe still checks, by their labels.
   function controlsOn(c) {
@@ -483,13 +489,13 @@
     if (!c || shown(p) === 'ok' || !SECTIONS[p.id]) { return null; }
     var text;
     if (p.id === 'images') {
-      text = 'Policy: warn from ' + count(c.ImagesWarnLost, 'lost image', 'lost images') + '; fail from ' + c.ImagesFailLost + ' lost or ' + c.ImagesFailPoints + ' coverage points.';
+      text = 'Policy: warn from ' + count(c.ImagesWarnLost, 'lost image', 'lost images') + '; fail from ' + count(c.ImagesFailLost, 'lost image', 'lost images') + ' or ' + num(c.ImagesFailPoints) + ' coverage points.';
     } else if (p.id === 'reconcile') {
-      text = 'Policy: warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + '; fail from ' + c.ReconcileFailCount + ' files or ' + c.ReconcileFailPercent + ' %.';
+      text = 'Policy: warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + '; fail from ' + count(c.ReconcileFailCount, 'file', 'files') + ' or ' + num(c.ReconcileFailPercent) + ' %.';
     } else if (p.id === 'watched') {
-      text = 'Policy: warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + '; fail from ' + c.WatchedFailLost + ' couples or ' + c.WatchedFailPercent + ' %.';
+      text = 'Policy: warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + '; fail from ' + count(c.WatchedFailLost, 'couple', 'couples') + ' or ' + num(c.WatchedFailPercent) + ' %.';
     } else if (p.id === 'busy') {
-      text = 'Policy: a WAL of ' + c.WalNoGoMegabytes + ' MiB blocks a restart.';
+      text = 'Policy: a WAL of ' + num(c.WalNoGoMegabytes) + ' MiB blocks a restart.';
     } else {
       var on = controlsOn(c);
       text = on.length === 0 ? 'Policy: all 5 checklist controls are off.'
@@ -535,10 +541,10 @@
     if (!c) { return; }
     var on = controlsOn(c).length;
     var relays = (c.RelayAddresses || []).length;
-    [['schedule', 'Schedule', null, 'Grace ' + c.GraceSeconds + ' s \u00b7 night window ' + hour(c.WindowStartHour) + ' to ' + hour(c.WindowEndHour) + ' \u00b7 loss window ' + count(c.LossWindowDays, 'day', 'days')],
-      ['reconcile', 'Files on disk and database', 'reconcile', 'Warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + ' \u00b7 fail from ' + c.ReconcileFailCount + ' or ' + c.ReconcileFailPercent + ' % \u00b7 ' + count((c.ReconcileIgnore || []).length, 'ignored glob', 'ignored globs')],
-      ['images', 'Images', 'images', 'Warn from ' + c.ImagesWarnLost + ' lost \u00b7 fail from ' + c.ImagesFailLost + ' or ' + c.ImagesFailPoints + ' points'],
-      ['watched', 'Watched state', 'watched', 'Warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + ' \u00b7 fail from ' + c.WatchedFailLost + ' or ' + c.WatchedFailPercent + ' %'],
+    [['schedule', 'Schedule', null, 'Grace ' + num(c.GraceSeconds) + ' s \u00b7 night window ' + hour(c.WindowStartHour) + ' to ' + hour(c.WindowEndHour) + ' \u00b7 loss window ' + count(c.LossWindowDays, 'day', 'days')],
+      ['reconcile', 'Files on disk and database', 'reconcile', 'Warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + ' \u00b7 fail from ' + num(c.ReconcileFailCount) + ' or ' + num(c.ReconcileFailPercent) + ' % \u00b7 ' + count((c.ReconcileIgnore || []).length, 'ignored glob', 'ignored globs')],
+      ['images', 'Images', 'images', 'Warn from ' + num(c.ImagesWarnLost) + ' lost \u00b7 fail from ' + num(c.ImagesFailLost) + ' or ' + num(c.ImagesFailPoints) + ' points'],
+      ['watched', 'Watched state', 'watched', 'Warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + ' \u00b7 fail from ' + num(c.WatchedFailLost) + ' or ' + num(c.WatchedFailPercent) + ' %'],
       ['checklist', 'After-upgrade checklist', 'checklist', on + ' of 5 controls on \u00b7 ' + count(relays, 'relay', 'relays') + ' \u00b7 ' + count((c.ExpectedSettings || []).length, 'rule', 'rules')]
     ].forEach(function (row) {
       var target = 'hf-sec-' + row[0];
@@ -709,7 +715,7 @@
       if (value === 'server not idle: heavy probes wait') { return 'Not run: the server is not idle (playback, scan or task). Heavy probes wait for idle.'; }
       if (value && typeof value === 'object' && value.disabled === true) { return 'Not run: this probe is disabled until Jellyfin restarts.'; }
     }
-    return 'Not run (HTTP ' + (status || 0) + ')' + (body ? ': ' + body.slice(0, 300) : '');
+    return 'Not run (' + httpText(status) + ')' + (body ? ': ' + body.slice(0, 300) : '');
   }
 
   function runProbe(id, button) {
@@ -862,7 +868,7 @@
     renderErrors([]);
     $('hf-form').hidden = true;
     renderIndex(null, page.summary);
-    $('hf-pol-why').textContent = 'Healfin could not read its policy (' + (httpStatus ? 'HTTP ' + httpStatus : 'no response') + '); nothing can be saved until it loads.';
+    $('hf-pol-why').textContent = 'Healfin could not read its policy (' + httpText(httpStatus) + '); nothing can be saved until it loads.';
     $('hf-pol-unread').hidden = false;
   }
 
@@ -894,7 +900,7 @@
       return loadPolicy();
     }, function (r) {
       Dashboard.hideLoadingMsg();
-      errorSummary([{ id: null, text: 'The policy could not be saved (HTTP ' + ((r && r.status) || 0) + ').' }]);
+      errorSummary([{ id: null, text: 'The policy could not be saved (' + httpText(r && r.status) + ').' }]);
     });
   }
 
