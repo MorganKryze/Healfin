@@ -56,6 +56,12 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>checklist: plugins whose known problem is accepted (by name, e.g. one waiting for an upstream build); the others are still judged.</summary>
     public string[] ExcusedPlugins { get; set; } = [];
 
+    /// <summary>
+    /// SHA-256 (hex) of the monitoring token that reads the summary only; empty: no token. Owned by the server: set by
+    /// POST /Healfin/SummaryToken, cleared by DELETE; a configuration save keeps the one in place. The token itself is never stored.
+    /// </summary>
+    public string SummaryTokenHash { get; set; } = string.Empty;
+
     /// <summary>checklist: expected settings, e.g. "server.LogFileRetentionDays >= 14", "task RefreshLibrary scheduled" (empty: off).</summary>
     public string[] ExpectedSettings { get; set; } = [];
 

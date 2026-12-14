@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Jellyfin.Plugin.Healfin.Probes;
+using MediaBrowser.Controller;
 
 namespace Jellyfin.Plugin.Healfin.Api;
 
@@ -37,6 +38,19 @@ public sealed record HealfinSummary(
     [property: JsonPropertyName("generatedAt")] DateTimeOffset GeneratedAt,
     [property: JsonPropertyName("probes")] IReadOnlyList<HealfinProbeView> Probes)
 {
+    /// <summary>The summary of the kept results. Measures nothing and never touches the Jellyfin database.</summary>
+    public static HealfinSummary Of(ProbeRunner runner, IServerApplicationHost host)
+    {
+        var (status, probes) = runner.Snapshot();
+        return new HealfinSummary(
+            status.Wire(),
+            ReasonOf(status, probes),
+            new HealfinPluginInfo("Healfin", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0.0.0.0"),
+            new HealfinServerInfo(host.ApplicationVersionString, runner.StableSince),
+            runner.Now,
+            probes);
+    }
+
     /// <summary>
     /// Every probe that is not ok, worst first, with its reason (what an alert should say): a dead probe must not hide
     /// behind a warning that ranks above it.

@@ -655,7 +655,8 @@ public class ConfigPageTests
     {
         // A flipped comparison would refuse every ordinary policy (Warn 1, Fail 100) and let an inverted one through.
         var check = Function("validate");
-        Assert.Contains("if (raw === '') { text = labelOf(input.id) + ' is required.'; }", check, StringComparison.Ordinal);
+        Assert.Contains("if (input.validity && input.validity.badInput) { text = labelOf(input.id) + ' must be a number.'; } else if (raw === '') { text = labelOf(input.id) + ' is required.'; }", check, StringComparison.Ordinal);
+        Assert.Contains("errors.sort(function (a, b) { return $(a.id).compareDocumentPosition($(b.id)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1; });", check, StringComparison.Ordinal);
         Assert.Contains("else if (!isFinite(n)) { text = labelOf(input.id) + ' must be a number.'; }", check, StringComparison.Ordinal);
         Assert.Contains(
             "else if (!input.hasAttribute('step') && Math.floor(n) !== n) { text = labelOf(input.id) + ' must be a whole number.'; }",

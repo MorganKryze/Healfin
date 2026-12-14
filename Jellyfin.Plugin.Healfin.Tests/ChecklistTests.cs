@@ -71,6 +71,12 @@ public class ChecklistTests
         Assert.Equal(
             ["server.LogFileRetentionDays is 3, expected >= 14", "task CleanupUserDataTask scheduled: no trigger", "server.Nope = 1: unknown setting", "gibberish: unreadable rule"],
             r.Details);
+
+        // The reason reaches the summary, read with the monitoring token: no value, no raw rule.
+        Assert.Equal("server.LogFileRetentionDays is not as expected; task CleanupUserDataTask: no trigger; server.Nope: unknown setting; rule 4: unreadable", r.Reason);
+        var secret = ChecklistProbe.JudgeExpected(["server.CertificatePassword = guess"], (_, _) => "hunter2", Triggers);
+        Assert.DoesNotContain("hunter2", secret.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("guess", secret.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

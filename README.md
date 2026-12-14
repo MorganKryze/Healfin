@@ -73,8 +73,8 @@ was disabled cannot keep the page green. A result older than its freshness windo
 
 ### API
 
-Every route requires an administrator. Jellyfin 12 only accepts `Authorization: MediaBrowser Token="<API key>"`; the
-legacy `X-Emby-Token` header and `?api_key=` are refused.
+Every route requires an administrator, except `GET /Healfin/Summary/Token`. Jellyfin 12 only accepts
+`Authorization: MediaBrowser Token="<API key>"`; the legacy `X-Emby-Token` header and `?api_key=` are refused.
 
 | Route | Purpose |
 | --- | --- |
@@ -82,24 +82,29 @@ legacy `X-Emby-Token` header and `?api_key=` are refused.
 | `GET /Healfin/Probes/{id}` | One probe's last result with its full detail (paths included; stays on the server) |
 | `GET /Healfin/Checklist` | The after-upgrade checklist, control by control |
 | `POST /Healfin/Probes/{id}/Run` | Measure now. `409` while the server is starting, while a heavy probe runs, or when the server is not idle (`reconcile`) |
+| `POST /Healfin/SummaryToken` | Creates the monitoring token and answers it once (only its hash is kept); replaces the previous one |
+| `DELETE /Healfin/SummaryToken` | Revokes the monitoring token |
+| `GET /Healfin/Summary/Token` | The summary, for the holder of the monitoring token, sent in the `X-Healfin-Token` header. No Jellyfin session; `401` without a token, with a wrong one, or when none is set |
 
 ### Monitoring with Gatus
 
-Poll the summary from inside your network, with a dedicated API key kept out of version control:
+Poll the summary from inside your network with the monitoring token, so the monitor holds no administrator key:
+generate it under **Monitoring token** on the Healfin page, then keep it out of version control.
 
 ```yaml
 endpoints:
   - name: jellyfin-health
-    url: "http://jellyfin.example:8096/Healfin/Summary"
+    url: "http://jellyfin.example:8096/Healfin/Summary/Token"
     interval: 5m
     headers:
-      Authorization: 'MediaBrowser Token="${JELLYFIN_HEALTH_API_KEY}"'
+      X-Healfin-Token: "${HEALFIN_TOKEN}"
     conditions:
       - "[STATUS] == 200"
       - "[BODY].status == ok"
 ```
 
-`[STATUS] == 200` also turns red when Healfin failed to load (the route answers `404`). Use
+The token reads the summary and nothing else: not the details, not Jellyfin's API. An API key on
+`GET /Healfin/Summary` works too. `[STATUS] == 200` also turns red when Healfin failed to load (the route answers `404`). Use
 `[BODY].status == any(ok, warn)` instead to page only on `fail` and `unknown`. The body's `reason` names every probe
 that is not `ok`, worst first. A known and accepted warning from the checklist can be turned off in the policy.
 
