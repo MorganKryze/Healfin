@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MorganKryze/Healfin/main/assets/icon.png",
     "versions": [
       {
+        "version": "0.3.0.0",
+        "checksum": "E01B2B2C20403B6786D89475FA325BC1",
+        "changelog": "A monitoring token, so a monitor no longer needs an administrator key.\r\n\r\n### Added\r\n- **Monitoring token.** `GET /Healfin/Summary/Token` answers the summary, and nothing else, to the holder of a token sent in the `X-Healfin-Token` header. Generate, replace or revoke it under **Monitoring token** on the Healfin page (or `POST` / `DELETE /Healfin/SummaryToken`). The token is 256 random bits, shown once; only its SHA-256 is kept, and it is compared in constant time. With no token set, the route answers `401`. Never put it in a URL.\r\n- The API documentation lists each route's status codes.\r\n\r\n### Changed\r\n- The summary never carries a setting value: an expected-settings failure names the setting only (the value stays in the checklist detail, for administrators), and the GPU check no longer quotes the render device path.\r\n\r\n### Fixed\r\n- A number field holding something that is not a number asks for a number instead of saying it is empty.\r\n- The policy error summary lists faults in page order.\r\n- Hidden page elements stay hidden.\r\n\r\n### Upgrade notes\r\n- Gatus example (see the README):\r\n  ```yaml\r\n  url: \"http://jellyfin.example:8096/Healfin/Summary/Token\"\r\n  headers:\r\n    X-Healfin-Token: \"${HEALFIN_TOKEN}\"\r\n  ```\r\n  Once the monitor uses the token, the API key it used before can be revoked.\r",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MorganKryze/Healfin/releases/download/v0.3.0/Jellyfin.Plugin.Healfin_12.4.zip",
+        "timestamp": "2026-12-14T15:31:07"
+      },
+      {
         "version": "0.2.1.0",
         "checksum": "AEDB2132D890635538C35ACFA167B21D",
         "changelog": "Polish of the admin page and of the policy.\r\n\r\n### Fixed\r\n- **The server refuses a policy the page would refuse.** Bounds, whole numbers and \"fail from\" at least \"warn from\" are checked by the server too: an invalid policy sent to the API is rejected (400) and the policy in place is kept.\r\n- **Screen readers hear each outcome once**, through a single live region, instead of the same result announced several times on every refresh.\r\n- **Focus no longer drops to the page** when the section holding it hides (after a measure, or when the policy cannot be read back after Save).\r\n- The page follows the validated design on the governed sections: a description under each, and the checklist threshold line names only the failing control.\r\n- Policy numbers are formatted (thousands separators, no floating-point noise), counted values take their plural, and a request without an answer reads \"no response\" instead of \"HTTP 0\".\r",
