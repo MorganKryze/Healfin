@@ -14,7 +14,7 @@ public enum Verdict
 /// <summary>What one probe run concluded. The runner stamps the time. <c>Data</c> appears in the probe's entry while fresh.</summary>
 public sealed record ProbeResult(Verdict Status, string Reason, IReadOnlyDictionary<string, object>? Data = null)
 {
-    /// <summary>Full result (paths included): only served by the admin detail route, never by the summary, never stored.</summary>
+    /// <summary>Full result (paths included): only served by the admin detail route, never by the summary. Kept in healfin.db, on the server.</summary>
     public object? Detail { get; init; }
 }
 
@@ -25,8 +25,11 @@ public interface IProbe
 
     TimeSpan Cadence { get; }
 
-    /// <summary>Heavy probes run one at a time.</summary>
+    /// <summary>Heavy probes run one at a time, once a night from the window opening (a missed night is caught up).</summary>
     bool Heavy { get; }
+
+    /// <summary>Waits for an idle server (no task, no playback) before measuring: only for probes that load the media disks.</summary>
+    bool NeedsIdle => false;
 
     /// <summary>Past this, the run is cancelled and the previous result is kept.</summary>
     TimeSpan MaxDuration { get; }
@@ -34,8 +37,9 @@ public interface IProbe
     /// <summary>A change waits for its plateau: the scheduler re-measures on the probe's cadence, outside the night window too.</summary>
     bool Settling => false;
 
-    /// <summary>Past this age a result is stale and reads unknown. Default: two cadences; heavy probes run nightly.</summary>
-    TimeSpan StaleAfter => Heavy ? TimeSpan.FromHours(48) : 2 * Cadence;
+    /// <summary>Past this age a result is stale and reads unknown. Default: two cadences; heavy probes run nightly, so one night
+    /// late plus the window (prod 2026-12-14: 48 h kept a 31 h old result fresh).</summary>
+    TimeSpan StaleAfter => Heavy ? TimeSpan.FromHours(30) : 2 * Cadence;
 
     /// <summary>The entry's data while there is no fresh measure (starting, stale, failed, disabled): an absence is a value, never a missing field.</summary>
     IReadOnlyDictionary<string, object>? Unmeasured => null;

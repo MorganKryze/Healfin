@@ -18,8 +18,9 @@ Healfin is read-only. It never writes to Jellyfin: no database write, no setting
 - 🖼️ **Image coverage, day by day**: a loss of posters or backdrops stays red for a week unless repaired.
 - 👁️ **Watched state, counted in (user, item) couples**: a drop after a rescan or a rename shows up, a rewatch does not.
 - ✅ **After-upgrade checklist**: plugins that did not load, the version served by default, expected settings.
-- 🌙 **Gentle on the server**: heavy probes run in a night window, only when the server is idle, and a change is only
-  concluded after three identical readings, so a library scan in progress never raises a false alarm.
+- 🌙 **Gentle on the server**: heavy probes run once a night from the window opening, the disk walk only when the server
+  is idle (a missed night is said and caught up), and a change is only concluded after three identical readings, so a
+  library scan in progress never raises a false alarm.
 - 🎛️ **An admin page** in the dashboard, quiet when everything is fine and loud only on `warn` and `fail`. It follows
   Jellyfin's theme, light or dark.
 
@@ -80,7 +81,7 @@ legacy `X-Emby-Token` header and `?api_key=` are refused.
 | `GET /Healfin/Summary` | Global status, reason and every probe's last result. Measures nothing, answers in milliseconds |
 | `GET /Healfin/Probes/{id}` | One probe's last result with its full detail (paths included; stays on the server) |
 | `GET /Healfin/Checklist` | The after-upgrade checklist, control by control |
-| `POST /Healfin/Probes/{id}/Run` | Measure now. `409` while the server is starting, while a heavy probe runs, or when the server is not idle (heavy probes) |
+| `POST /Healfin/Probes/{id}/Run` | Measure now. `409` while the server is starting, while a heavy probe runs, or when the server is not idle (`reconcile`) |
 
 ### Monitoring with Gatus
 
@@ -149,7 +150,8 @@ window has passed, or as soon as the images come back.
 | `403` from the summary | The key or session belongs to a user who is not an administrator |
 | `404` from the summary | Healfin is not loaded: check **Dashboard → Plugins** and Jellyfin's log |
 | `busy` always `NO-GO · unknown media` | The server does not run on Linux: playback that nobody reports cannot be seen there, so `GO` is never given |
-| Heavy probes never run | Outside the night window, or the server is never idle; **Run** measures now when the server is idle |
+| `night missed, server busy` | A task or a playback kept the server busy through the night window; `reconcile` runs as soon as the server is idle, and **Run** measures now if it is |
+| A known plugin problem keeps the checklist on `warn` | List the plugin under **Excused plugins**: the other plugins are still checked |
 
 ## More Jellyfin projects
 

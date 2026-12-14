@@ -17,14 +17,14 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
 {
     /// <summary>Last kept results. Measures nothing and never touches the Jellyfin database.</summary>
     [HttpGet("Summary")]
-    public ActionResult<Summary> GetSummary()
+    public ActionResult<HealfinSummary> GetSummary()
     {
         var (status, probes) = runner.Snapshot();
-        return new Summary(
+        return new HealfinSummary(
             status.Wire(),
-            Summary.ReasonOf(status, probes),
-            new PluginInfo("Healfin", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0.0.0.0"),
-            new ServerInfo(host.ApplicationVersionString, runner.StableSince),
+            HealfinSummary.ReasonOf(status, probes),
+            new HealfinPluginInfo("Healfin", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0.0.0.0"),
+            new HealfinServerInfo(host.ApplicationVersionString, runner.StableSince),
             runner.Now,
             probes);
     }
@@ -47,7 +47,7 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
 
     /// <summary>Measure now. 409 while the server is starting, while the probe (or another heavy one) runs, or once it is disabled.</summary>
     [HttpPost("Probes/{id}/Run")]
-    public async Task<ActionResult<ProbeView>> RunProbe(string id, CancellationToken cancellationToken)
+    public async Task<ActionResult<HealfinProbeView>> RunProbe(string id, CancellationToken cancellationToken)
     {
         if (runner.StableSince is null)
         {

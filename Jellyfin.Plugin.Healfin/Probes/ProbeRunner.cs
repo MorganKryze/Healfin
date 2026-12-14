@@ -68,7 +68,7 @@ public sealed class ProbeRunner : BackgroundService
 
     public DateTimeOffset Now => _time.GetUtcNow();
 
-    /// <summary>Heavy probes only start when this says the server is idle. Default: a fresh busy measure says "idle".</summary>
+    /// <summary>Probes that need an idle server only start when this says so. Default: a fresh busy measure says "idle".</summary>
     internal Func<CancellationToken, Task<bool>> IdleGate { get; set; }
 
     /// <summary>Full last result of a probe, paths included (admin detail route).</summary>
@@ -83,14 +83,14 @@ public sealed class ProbeRunner : BackgroundService
     }
 
     /// <summary>Global status and one view per probe, from the kept results. Measures nothing.</summary>
-    public (Verdict Status, IReadOnlyList<ProbeView> Probes) Snapshot()
+    public (Verdict Status, IReadOnlyList<HealfinProbeView> Probes) Snapshot()
     {
         var now = Now;
         var views = _slots.Values.Select(s => s.View(now, StableSince is not null)).ToList();
         return (Verdicts.Worst(views.Select(v => v.Verdict)), views);
     }
 
-    public ProbeView? View(string id) => _slots.TryGetValue(id, out var s) ? s.View(Now, StableSince is not null) : null;
+    public HealfinProbeView? View(string id) => _slots.TryGetValue(id, out var s) ? s.View(Now, StableSince is not null) : null;
 
     /// <summary>"Measure now": never waits for a running probe, answers Busy instead.</summary>
     public async Task<RunOutcome> RunNowAsync(string id, CancellationToken cancellationToken)
@@ -157,34 +157,68 @@ public sealed class ProbeRunner : BackgroundService
     {
         while (slot.DisabledReason is null)
         {
-            // The night window gates the start of a measure, not the confirmations of a plateau already under way.
-            if (slot.Probe.Heavy && !slot.Probe.Settling && UntilWindow(TimeZoneInfo.ConvertTime(Now, _time.LocalTimeZone)) is { } wait && wait > TimeSpan.Zero)
+            // A heavy probe measures once per night, from the window opening, whatever the previous run took (prod
+            // 2026-12-14: 24 h after the end drifted from 04:14 to 05:06 in six nights). Confirmations of a plateau
+            // under way do not wait.
+            if (slot.Probe.Heavy && !slot.Probe.Settling && UntilDue(LocalNow, slot.LastAt) is var wait && wait > TimeSpan.Zero)
             {
                 await SleepAsync(slot, wait, stoppingToken).ConfigureAwait(false);
                 continue;
             }
 
-            // ponytail: a heavy probe that finds the server busy retries in 5 min, whatever its cadence.
 #if DEBUG
             var outcome = Paused ? RunOutcome.Ran : await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
 #else
             var outcome = await RunAsync(slot, wait: true, stoppingToken).ConfigureAwait(false);
 #endif
-            await SleepAsync(slot, outcome == RunOutcome.NotIdle ? TimeSpan.FromMinutes(5) : slot.Probe.Cadence, stoppingToken).ConfigureAwait(false);
+            // ponytail: a heavy probe looks again in 5 min (not idle, settling, or done: then it sleeps until the next night).
+            await SleepAsync(slot, Rest(slot), stoppingToken).ConfigureAwait(false);
         }
     }
 
-    /// <summary>Sleeps; a measure asked for by hand restarts the sleep from it, on the cadence it leaves (5 min while settling).</summary>
+    private static TimeSpan Rest(Slot slot) => slot.Probe.Heavy ? TimeSpan.FromMinutes(5) : slot.Probe.Cadence;
+
+    private DateTimeOffset LocalNow => TimeZoneInfo.ConvertTime(Now, _time.LocalTimeZone);
+
+    // Once per missed night, in the log and on the page: nothing measured before the window closed.
+    private void NotePostponed(Slot slot)
+    {
+        slot.Postponed++;
+        if (!slot.Missed && slot.Probe.Heavy && UntilWindow(LocalNow) > TimeSpan.Zero && UntilDue(LocalNow, slot.LastAt) == TimeSpan.Zero)
+        {
+            slot.Missed = true;
+            _log.LogWarning("Healfin: night window closed before probe {Probe} could measure ({Count} postponement(s), server not idle); it runs once the server is idle", slot.Probe.Id, slot.Postponed);
+        }
+    }
+
+    /// <summary>Sleeps; a measure asked for by hand restarts the sleep from it (5 min for a heavy probe, its cadence otherwise).</summary>
     private static async Task SleepAsync(Slot slot, TimeSpan first, CancellationToken stoppingToken)
     {
         var next = first;
         while (await slot.Woken.WaitAsync(next, stoppingToken).ConfigureAwait(false))
         {
-            next = slot.Probe.Cadence;
+            next = Rest(slot);
         }
     }
 
-    /// <summary>Time left before the night window opens; zero inside it. Equal hours mean no window.</summary>
+    /// <summary>
+    /// Zero while tonight's measure is due: nothing measured since the window last opened, inside the window or after it
+    /// (a missed night is caught up as soon as possible). Otherwise the time left before the window next opens.
+    /// ponytail: a DST change shifts one opening by an hour.
+    /// </summary>
+    public static TimeSpan UntilDue(DateTimeOffset localNow, DateTimeOffset? last)
+    {
+        var opening = new DateTimeOffset(localNow.Date.AddHours(Config.WindowStartHour), localNow.Offset);
+        if (opening > localNow)
+        {
+            opening = opening.AddDays(-1);
+        }
+
+        return last is null || last < opening ? TimeSpan.Zero : opening.AddDays(1) - localNow;
+    }
+
+    /// <summary>Time left before the night window opens; zero inside it. Equal hours mean no window. Past the window, a
+    /// due measure is a missed night.</summary>
     public static TimeSpan UntilWindow(DateTimeOffset localNow)
     {
         var config = Config;
@@ -224,10 +258,11 @@ public sealed class ProbeRunner : BackgroundService
                 return RunOutcome.Busy;
             }
 
-            if (heavy && !await IdleGate(cancellationToken).ConfigureAwait(false))
+            if (slot.Probe.NeedsIdle && !await IdleGate(cancellationToken).ConfigureAwait(false))
             {
                 _heavy.Release();
                 _log.LogInformation("Healfin: probe {Probe} postponed, server not idle", slot.Probe.Id);
+                NotePostponed(slot);
                 return RunOutcome.NotIdle;
             }
 
@@ -329,7 +364,7 @@ public sealed class ProbeRunner : BackgroundService
     private void Record(Slot slot, ProbeResult result)
     {
         var at = Now;
-        (slot.Last, slot.LastAt) = (result, at);
+        (slot.Last, slot.LastAt, slot.Postponed, slot.Missed) = (result, at, 0, false);
         _store.Save(slot.Probe.Id, result, at, Config.RetentionDays);
     }
 
@@ -413,27 +448,31 @@ public sealed class ProbeRunner : BackgroundService
 
         public string? DisabledReason { get; set; }
 
-        public ProbeView View(DateTimeOffset now, bool stable)
+        public int Postponed { get; set; }
+
+        public bool Missed { get; set; }
+
+        public HealfinProbeView View(DateTimeOffset now, bool stable)
         {
             var unmeasured = Probe.Unmeasured?.ToDictionary();
 
             // Until the server is stable, nothing is concluded: a result kept from before the restart only shows its age.
             if (!stable || Last is null || LastAt is not { } at)
             {
-                return new ProbeView(Probe.Id, Verdict.Unknown, stable ? "not measured yet" : "starting", LastAt, false, DisabledReason is not null) { Data = unmeasured };
+                return new HealfinProbeView(Probe.Id, Verdict.Unknown, stable ? "not measured yet" : "starting", LastAt, false, DisabledReason is not null) { Data = unmeasured };
             }
 
             if (DisabledReason is not null)
             {
-                return new ProbeView(Probe.Id, Verdict.Unknown, DisabledReason, at, false, true) { Data = unmeasured };
+                return new HealfinProbeView(Probe.Id, Verdict.Unknown, DisabledReason, at, false, true) { Data = unmeasured };
             }
 
             // A result past its age means the probe no longer runs: it must not keep the page green. Not the cadence
             // itself: a heavy probe re-measures every 5 min while settling, yet only runs in the night window.
             var stale = now - at > Probe.StaleAfter;
             return stale
-                ? new ProbeView(Probe.Id, Verdict.Unknown, $"stale: {Last.Reason}", at, true, false) { Data = unmeasured }
-                : new ProbeView(Probe.Id, Last.Status, Last.Reason, at, false, false) { Data = Last.Data?.ToDictionary() ?? unmeasured };
+                ? new HealfinProbeView(Probe.Id, Verdict.Unknown, $"stale: {Last.Reason}", at, true, false) { Data = unmeasured }
+                : new HealfinProbeView(Probe.Id, Last.Status, Missed ? $"{Last.Reason}; night missed, server busy, measured once idle" : Last.Reason, at, false, false) { Data = Last.Data?.ToDictionary() ?? unmeasured };
         }
     }
 }

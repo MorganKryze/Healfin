@@ -11,8 +11,8 @@ public class SummaryTests
     public void Summary_HasCamelCaseKeys_AndLowercaseVerdicts()
     {
         var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
-        var probe = new ProbeView("busy", Verdict.Warn, "alive", now, false, false) { Data = new() { ["restartReady"] = "NO-GO" } };
-        var json = JsonSerializer.Serialize(new Summary("warn", Summary.ReasonOf(Verdict.Warn, [probe]), new PluginInfo("Healfin", "0.1.0.0"), new ServerInfo("12.4.0", now), now, [probe]));
+        var probe = new HealfinProbeView("busy", Verdict.Warn, "alive", now, false, false) { Data = new() { ["restartReady"] = "NO-GO" } };
+        var json = JsonSerializer.Serialize(new HealfinSummary("warn", HealfinSummary.ReasonOf(Verdict.Warn, [probe]), new HealfinPluginInfo("Healfin", "0.1.0.0"), new HealfinServerInfo("12.4.0", now), now, [probe]));
         var root = JsonDocument.Parse(json).RootElement;
 
         Assert.Equal("warn", root.GetProperty("status").GetString());
@@ -32,10 +32,10 @@ public class SummaryTests
     [Fact]
     public void Reason_NamesEveryProbeNotOk_WorstFirst()
     {
-        ProbeView P(string id, Verdict v) => new(id, v, $"{id} reason", null, false, false);
+        HealfinProbeView P(string id, Verdict v) => new(id, v, $"{id} reason", null, false, false);
         Assert.Equal("checklist: checklist reason; busy: busy reason",
-            Summary.ReasonOf(Verdict.Warn, [P("busy", Verdict.Unknown), P("images", Verdict.Ok), P("checklist", Verdict.Warn), P("gpu", Verdict.Off)]));
-        Assert.Equal("2 probe(s) ok", Summary.ReasonOf(Verdict.Ok, [P("a", Verdict.Ok), P("b", Verdict.Ok), P("c", Verdict.Off)]));
+            HealfinSummary.ReasonOf(Verdict.Warn, [P("busy", Verdict.Unknown), P("images", Verdict.Ok), P("checklist", Verdict.Warn), P("gpu", Verdict.Off)]));
+        Assert.Equal("2 probe(s) ok", HealfinSummary.ReasonOf(Verdict.Ok, [P("a", Verdict.Ok), P("b", Verdict.Ok), P("c", Verdict.Off)]));
     }
 
     [Theory]

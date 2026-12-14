@@ -8,8 +8,8 @@ namespace Jellyfin.Plugin.Healfin.Probes;
 /// <summary>
 /// The watched register, counted in (user, item) couples, never in UserData rows: an item carries one row per key
 /// (SPEC §4.3, case E1). Compared per (user, series) with the best of the last 7 days; detached rows (deleted items,
-/// kept for re-adoption) and couples that could never be re-adopted (GUID keys only) are reported. Heavy: night
-/// window and idle only, one short projected read.
+/// kept for re-adoption) and couples that could never be re-adopted (GUID keys only) are reported. Heavy: once a
+/// night; one short projected read of the database, so it does not wait for an idle server.
 /// </summary>
 public sealed class WatchedProbe(IServiceProvider services, ProbeStore store, TimeProvider time) : IProbe
 {
@@ -102,8 +102,9 @@ public sealed class WatchedProbe(IServiceProvider services, ProbeStore store, Ti
         var status = lost >= config.WatchedFailLost || (bestTotal > 0 && lost * 100.0 / bestTotal >= config.WatchedFailPercent) ? Verdict.Fail
             : lost >= config.WatchedWarnLost || purgeThreat ? Verdict.Warn
             : Verdict.Ok;
-        var reason = $"{total} couples, {lost} lost since best of {config.LossWindowDays} days, {atRisk.Count} at risk, {detached.Count} detached rows"
-            + (purgeThreat ? ", user data cleanup armed" : string.Empty);
+        // What moved, in words; the standing counts (couples, at risk, detached) are in the data.
+        var reason = (lost > 0 ? $"{lost} watched lost since best of {config.LossWindowDays} days ({losses.Count} user/series)" : $"none lost in {config.LossWindowDays} days")
+            + (purgeThreat ? "; user data cleanup armed" : string.Empty);
         var detail = new Detail(counts.Select(c => new SeriesCount(c.User, c.Series, c.Couples)).ToList(), losses, atRisk.Take(DetailCap).ToList(), detached.Count,
             detached.Max(r => r.RetentionDate), detached.Min(r => r.RetentionDate));
         return new ProbeResult(status, reason, data) { Detail = detail };

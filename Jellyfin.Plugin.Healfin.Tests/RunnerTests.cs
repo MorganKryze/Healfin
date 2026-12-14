@@ -30,7 +30,7 @@ public sealed class RunnerTests : IDisposable
     public async Task AHeavyProbe_WaitsWhileTheServerIsNotIdle()
     {
         var runs = 0;
-        var runner = Runner(new FakeProbe("h", _ => { runs++; return Ok; }, heavy: true));
+        var runner = Runner(new FakeProbe("h", _ => { runs++; return Ok; }, heavy: true, needsIdle: true));
         runner.IdleGate = _ => Task.FromResult(false);
         Assert.Equal(RunOutcome.NotIdle, await runner.RunNowAsync("h", default));
         Assert.Equal(0, runs);
@@ -46,6 +46,64 @@ public sealed class RunnerTests : IDisposable
     [InlineData(6, 1200)]  // just closed: tomorrow 02:00
     public void TheNightWindow_DelaysScheduledHeavyRuns(int hour, int minutes) =>
         Assert.Equal(TimeSpan.FromMinutes(minutes), ProbeRunner.UntilWindow(new DateTimeOffset(2026, 12, 1, hour, 0, 0, TimeSpan.Zero)));
+
+    [Theory]
+    [InlineData(3, null, 0)]        // never measured: due now
+    [InlineData(3, 1.0, 0)]           // inside the window, last measure before it opened: due
+    [InlineData(3, 2.5, 1380)]      // measured tonight: next opening, tomorrow 02:00
+    [InlineData(14, 1.0, 0)]          // last night missed (measure from before 02:00): caught up in the day
+    [InlineData(14, 4.0, 720)]        // measured last night: tonight 02:00
+    [InlineData(1, -20.0, 60)]        // 01:00, measured yesterday at 05:00: the opening an hour away
+    public void AHeavyProbe_IsDueOncePerNight_FromTheWindowOpening(int hour, double? lastHour, int minutes)
+    {
+        var now = new DateTimeOffset(2026, 12, 14, hour, 0, 0, TimeSpan.Zero);
+        DateTimeOffset? last = lastHour is { } h ? new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero).AddHours(h) : null;
+        Assert.Equal(TimeSpan.FromMinutes(minutes), ProbeRunner.UntilDue(now, last));
+    }
+
+    [Fact]
+    public void ALongMeasure_DoesNotShiftTheNextNight()
+    {
+        // Prod 2026-12-11: 977 s from 04:17:55. The next run still starts at the opening, not 24 h after the end.
+        var end = new DateTimeOffset(2026, 12, 11, 4, 34, 12, TimeSpan.Zero);
+        Assert.Equal(end.Date.AddDays(1).AddHours(2), (end + ProbeRunner.UntilDue(end, end)).DateTime);
+    }
+
+    [Fact]
+    public async Task ANightMissedForABusyServer_IsSaid_UntilTheCatchUpMeasures()
+    {
+        var runner = Runner(new FakeProbe("h", _ => Ok, heavy: true, needsIdle: true));
+        await runner.RunNowAsync("h", default);                  // measured at 03:00
+        _time.Advance(TimeSpan.FromHours(24) + TimeSpan.FromHours(4)); // next night, 07:00: window closed, nothing measured
+        runner.IdleGate = _ => Task.FromResult(false);
+        Assert.Equal(RunOutcome.NotIdle, await runner.RunNowAsync("h", default));
+        Assert.Equal("fine; night missed, server busy, measured once idle", runner.View("h")!.Reason);
+
+        runner.IdleGate = _ => Task.FromResult(true);
+        await runner.RunNowAsync("h", default);
+        Assert.Equal("fine", runner.View("h")!.Reason);
+    }
+
+    [Fact]
+    public async Task ARefusalInTheDay_AfterTheNightWasMeasured_IsNoMissedNight()
+    {
+        var runner = Runner(new FakeProbe("h", _ => Ok, heavy: true, needsIdle: true));
+        await runner.RunNowAsync("h", default);
+        _time.Advance(TimeSpan.FromHours(10));
+        runner.IdleGate = _ => Task.FromResult(false);
+        await runner.RunNowAsync("h", default);
+        Assert.Equal("fine", runner.View("h")!.Reason);
+    }
+
+    [Fact]
+    public async Task OnlyAProbeThatNeedsIdle_WaitsForAnIdleServer()
+    {
+        var runs = 0;
+        var runner = Runner(new FakeProbe("h", _ => { runs++; return Ok; }, heavy: true));
+        runner.IdleGate = _ => Task.FromResult(false);
+        Assert.Equal(RunOutcome.Ran, await runner.RunNowAsync("h", default));
+        Assert.Equal(1, runs);
+    }
 
     [Fact]
     public async Task UnclassifiedError_IsUnknown_ThenDisabledAtTheThirdInARow()
@@ -210,17 +268,18 @@ public sealed class RunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task AHeavyResult_StaysFreshTwoDays_WhateverItsCurrentCadence()
+    public async Task AHeavyResult_StaysFreshOneNightLate_ThenTurnsStale()
     {
+        // Prod 2026-12-14: a 31 h old result still read fresh with 48 h.
         var runner = Runner(new FakeProbe("h", _ => Ok, heavy: true));
         await runner.RunNowAsync("h", default);
-        _time.Advance(TimeSpan.FromHours(47));
+        _time.Advance(TimeSpan.FromHours(29));
         Assert.False(runner.View("h")!.Stale);
         _time.Advance(TimeSpan.FromHours(2));
         Assert.True(runner.View("h")!.Stale);
     }
 
-    private sealed class FakeProbe(string id, Func<CancellationToken, ProbeResult> run, bool heavy = false, TimeSpan? maxDuration = null) : IProbe
+    private sealed class FakeProbe(string id, Func<CancellationToken, ProbeResult> run, bool heavy = false, TimeSpan? maxDuration = null, bool needsIdle = false) : IProbe
     {
         public IReadOnlyDictionary<string, object>? Unmeasured { get; init; }
 
@@ -229,6 +288,8 @@ public sealed class RunnerTests : IDisposable
         public TimeSpan Cadence => TimeSpan.FromMinutes(1);
 
         public bool Heavy => heavy;
+
+        public bool NeedsIdle => needsIdle;
 
         public TimeSpan MaxDuration => maxDuration ?? TimeSpan.FromSeconds(10);
 

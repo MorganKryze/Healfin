@@ -44,7 +44,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
 
         IReadOnlyList<Control> controls =
         [
-            Guard("plugins", Plugins),
+            Guard("plugins", () => Plugins(config.ExcusedPlugins)),
             Guard("gpu", Gpu),
             Guard("defaultVersion", () => DefaultVersion(cancellationToken)),
             Guard("clientAddress", () => ClientAddress(config.RelayAddresses)),
@@ -80,8 +80,9 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
     /// Measured in 12.4 (SPEC F18): the status alone lies. A plugin whose targetAbi is above the server is skipped at
     /// load yet listed Active; one built for an older major version loads and is listed Active too.
     /// </summary>
-    public static Control JudgePlugins(IEnumerable<(string Name, string Version, string Abi, PluginStatus Status, bool Loaded)> plugins, Version server)
+    public static Control JudgePlugins(IEnumerable<(string Name, string Version, string Abi, PluginStatus Status, bool Loaded)> plugins, Version server, string[]? excused = null)
     {
+        var accepted = (excused ?? []).Select(e => e.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // System.Version ranks a missing component below 0 (12.4.0.0 > 12.4.0): compare major.minor.build only.
         static Version Norm(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0));
         server = Norm(server);
@@ -100,6 +101,11 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
                 PluginStatus.Active when abi is not null && abi.Major < server.Major => (Verdict.Warn, $"built for {abi.Major}.{abi.Minor}"),
                 _ => null,
             };
+            if (issue is not null && accepted.Contains(p.Name))
+            {
+                continue; // known and accepted: listed in the details only
+            }
+
             if (issue is { } i)
             {
                 problems.Add($"{p.Name} {i.What}");
@@ -107,13 +113,14 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
             }
         }
 
-        var details = list.Select(p => $"{p.Name} {p.Version} abi {p.Abi}: {p.Status}{(p.Loaded ? string.Empty : ", not loaded")}").ToList();
+        var details = list.Select(p => $"{p.Name} {p.Version} abi {p.Abi}: {p.Status}{(p.Loaded ? string.Empty : ", not loaded")}{(accepted.Contains(p.Name) ? ", excused" : string.Empty)}").ToList();
         return new Control("plugins", verdict, problems.Count == 0 ? $"{list.Count} loaded" : string.Join(", ", problems), details);
     }
 
-    private Control Plugins() => JudgePlugins(
+    private Control Plugins(string[] excused) => JudgePlugins(
         services.Require<IPluginManager>().Plugins.Select(p => (p.Name, p.Version.ToString(), p.Manifest.TargetAbi ?? string.Empty, p.Manifest.Status, p.Instance is not null)),
-        services.Require<MediaBrowser.Controller.IServerApplicationHost>().ApplicationVersion);
+        services.Require<MediaBrowser.Controller.IServerApplicationHost>().ApplicationVersion,
+        excused);
 
     /// <summary>
     /// No hardware acceleration configured: off. Configured: the encoder and the render device must exist.
@@ -152,7 +159,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
     }
 
     /// <summary>Case D2: for each film with several versions, the first source the server offers should be the heaviest.</summary>
-    public static Control JudgeDefaultVersions(IEnumerable<(Guid Item, IReadOnlyList<long?> Sizes)> films)
+    public static Control JudgeDefaultVersions(IEnumerable<(Guid Item, string Name, IReadOnlyList<long?> Sizes)> films)
     {
         var multi = films.Where(f => f.Sizes.Count > 1).ToList();
         if (multi.Count == 0)
@@ -160,7 +167,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
             return new Control("defaultVersion", Verdict.Off, "no film with several versions", []);
         }
 
-        var wrong = multi.Where(f => (f.Sizes[0] ?? 0) < f.Sizes.Max(s => s ?? 0)).Select(f => f.Item.ToString("N")).ToList();
+        var wrong = multi.Where(f => (f.Sizes[0] ?? 0) < f.Sizes.Max(s => s ?? 0)).Select(f => $"{f.Name} ({f.Item:N})").ToList();
         return wrong.Count == 0
             ? new Control("defaultVersion", Verdict.Ok, $"{multi.Count} film(s): heaviest version first", [])
             : new Control("defaultVersion", Verdict.Warn, $"{wrong.Count}/{multi.Count} film(s) serve a lighter version first", wrong);
@@ -176,7 +183,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
             .Select(v =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return (v.Id, (IReadOnlyList<long?>)sources.GetStaticMediaSources(v, false, null).Select(s => s.Size).ToList());
+                return (v.Id, v.Name, (IReadOnlyList<long?>)sources.GetStaticMediaSources(v, false, null).Select(s => s.Size).ToList());
             });
         return JudgeDefaultVersions(films);
     }

@@ -53,6 +53,9 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>checklist: controls turned off (plugins, gpu, defaultVersion, clientAddress, expectedSettings), e.g. a known, accepted warning.</summary>
     public string[] ChecklistOff { get; set; } = [];
 
+    /// <summary>checklist: plugins whose known problem is accepted (by name, e.g. one waiting for an upstream build); the others are still judged.</summary>
+    public string[] ExcusedPlugins { get; set; } = [];
+
     /// <summary>checklist: expected settings, e.g. "server.LogFileRetentionDays >= 14", "task RefreshLibrary scheduled" (empty: off).</summary>
     public string[] ExpectedSettings { get; set; } = [];
 

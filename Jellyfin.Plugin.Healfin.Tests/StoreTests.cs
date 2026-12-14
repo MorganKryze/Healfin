@@ -33,6 +33,49 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void DataAndDetail_SurviveARestart()
+    {
+        using (var store = Open())
+        {
+            var data = new Dictionary<string, object> { ["dead"] = 0, ["absent"] = 1, ["busy"] = "idle", ["armed"] = true };
+            store.Save("p", new ProbeResult(Verdict.Warn, "0 dead, 1 absent", data) { Detail = new { Absent = new[] { "/media/a.mkv" } } }, Day1, 400);
+        }
+
+        using var again = Open();
+        var (_, result, _) = Assert.Single(again.LoadLatest());
+        Assert.Equal(1, result.Data!["absent"]);
+        Assert.Equal("idle", result.Data["busy"]);
+        Assert.Equal(true, result.Data["armed"]);
+        Assert.Equal("""{"absent":["/media/a.mkv"]}""", System.Text.Json.JsonSerializer.Serialize(result.Detail));
+    }
+
+    [Fact]
+    public void AVersion4File_IsUpgraded_AndKeepsItsLatestResults()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(DbPath)!);
+        using (var db = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE latest (probe TEXT PRIMARY KEY, status TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL);
+                CREATE TABLE daily (probe TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (probe, day));
+                CREATE TABLE image_daily (day TEXT, library TEXT, item_type TEXT, image_type TEXT, items INTEGER, with_image INTEGER, missing_file INTEGER, PRIMARY KEY (day, library, item_type, image_type));
+                CREATE TABLE watched_daily (day TEXT, user_id TEXT, series TEXT, couples INTEGER, PRIMARY KEY (day, user_id, series));
+                CREATE TABLE plateau (probe TEXT PRIMARY KEY, concluded TEXT NOT NULL);
+                INSERT INTO latest VALUES ('p', 'ok', 'fine', 0);
+                PRAGMA user_version = 4;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using var store = Open();
+        var (_, result, _) = Assert.Single(store.LoadLatest());
+        Assert.Equal(("fine", null), (result.Reason, result.Data));
+        Assert.Equal(ProbeStore.SchemaVersion, UserVersion());
+    }
+
+    [Fact]
     public void Daily_KeepsTheWorstVerdictOfTheDay()
     {
         using var store = Open();

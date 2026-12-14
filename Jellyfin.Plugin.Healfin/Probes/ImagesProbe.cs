@@ -10,7 +10,7 @@ namespace Jellyfin.Plugin.Healfin.Probes;
 /// Image coverage per (library, item type, image type), the best of each day kept (SPEC §4.2). Alerts on images lost
 /// against the best of the last 7 days, so an unrepaired loss stays red for a week, and on declared local images
 /// missing on disk.
-/// A new coverage is only concluded after three identical readings. Heavy: night window and idle only.
+/// A new coverage is only concluded after three identical readings. Heavy: once a night; reads image files on the config disk, so it does not wait for an idle server.
 /// </summary>
 public sealed class ImagesProbe(IServiceProvider services, ProbeStore store, TimeProvider time) : IProbe
 {
