@@ -339,7 +339,6 @@
   function head(band, verdict, filledTag, title, button) {
     var section = $('hf-head');
     section.className = 'hf-band hf-band-' + band;
-    section.removeAttribute('role');
     var state = $('hf-state');
     state.textContent = '';
     state.className = '';
@@ -431,7 +430,6 @@
     $('hf-probes').hidden = true;
     $('hf-folds').textContent = '';
     $('hf-generated').textContent = 'The probe list appears once the summary loads. The policy below stays editable.';
-    section.setAttribute('role', 'alert');
     return title;
   }
 
@@ -562,9 +560,9 @@
   }
 
   // A sentence under the row, kept in page.notes so a re-render does not lose it. A refusal carries the unknown shape.
+  // No live role: the note is re-created on every render, and #hf-live already says what it says.
   function note(n) {
     var line = el('p', 'hf-note');
-    line.setAttribute('role', 'status');
     if (n.refused) { line.appendChild(icon('unknown')); }
     line.appendChild(el('span', null, n.text));
     return line;
@@ -743,7 +741,9 @@
         // A focus kept on this Run follows the re-render; focus is only given back when it was lost, so an
         // administrator who moved to the policy during a long measure keeps their place.
         var lost = !document.activeElement || document.activeElement === document.body;
-        return loadSummary(false, why || id + ' measured.').then(function () {
+        // The live region gets the refusal without a raw body: the note shows it, a screen reader is spared it.
+        var said = why ? why.replace(/^(Not run \(HTTP \d+\)): [\s\S]*$/, '$1') : id + ' measured.';
+        return loadSummary(false, said).then(function () {
           if (lost) { focusOn('hf-run-' + encodeURIComponent(id)); }
         });
       });
