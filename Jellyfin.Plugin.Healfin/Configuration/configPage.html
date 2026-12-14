@@ -39,6 +39,7 @@
   #HealfinConfigPage .hf-ann-g{display:inline-flex;flex-wrap:wrap;align-items:center}
   #HealfinConfigPage .hf-ann-g b{margin:0 8px 0 6px}
   #HealfinConfigPage .hf-ann-g .hf-i{width:20px;height:20px}
+  #HealfinConfigPage .hf-ann-c{margin:0 10px 0 -10px}
   #HealfinConfigPage .hf-ann-a{color:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin-right:10px}
   #HealfinConfigPage .hf-metatext{margin:0;font-size:.875rem;font-variant-numeric:tabular-nums}
   #HealfinConfigPage .hf-band-ok .hf-metatext,#HealfinConfigPage .hf-band-unknown .hf-metatext,#HealfinConfigPage .hf-error .hf-metatext{opacity:.8}
@@ -160,6 +161,7 @@
     </fieldset>
     <fieldset id="hf-sec-reconcile">
       <legend><span>Files on disk and database</span><span id="hf-st-reconcile" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the reconcile probe.</p>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileWarnCount">Warn from (files)</label><input is="emby-input" type="number" id="hf-ReconcileWarnCount" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-ReconcileFailCount">Fail from (files)</label><input is="emby-input" type="number" id="hf-ReconcileFailCount" min="1" required></div>
@@ -171,6 +173,7 @@
     </fieldset>
     <fieldset id="hf-sec-images">
       <legend><span>Images</span><span id="hf-st-images" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the images probe.</p>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-ImagesWarnLost">Warn from (lost)</label><input is="emby-input" type="number" id="hf-ImagesWarnLost" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-ImagesFailLost">Fail from (lost)</label><input is="emby-input" type="number" id="hf-ImagesFailLost" min="1" required></div>
@@ -179,6 +182,7 @@
     </fieldset>
     <fieldset id="hf-sec-watched">
       <legend><span>Watched state</span><span id="hf-st-watched" class="hf-sec-st"></span></legend>
+      <p class="fieldDescription">Judged by the watched probe.</p>
       <div class="hf-grid">
         <div class="inputContainer"><label class="inputLabel" for="hf-WatchedWarnLost">Warn from (couples)</label><input is="emby-input" type="number" id="hf-WatchedWarnLost" min="1" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-WatchedFailLost">Fail from (couples)</label><input is="emby-input" type="number" id="hf-WatchedFailLost" min="1" required></div>
@@ -339,7 +343,6 @@
   function head(band, verdict, filledTag, title, button) {
     var section = $('hf-head');
     section.className = 'hf-band hf-band-' + band;
-    section.removeAttribute('role');
     var state = $('hf-state');
     state.textContent = '';
     state.className = '';
@@ -381,8 +384,10 @@
       var g = el('span', 'hf-ann-g');
       g.appendChild(icon(v));
       g.appendChild(el('b', null, WORDS[v] + ':'));
-      group.forEach(function (p) {
+      group.forEach(function (p, i) {
+        if (i > 0) { g.appendChild(el('span', 'hf-ann-c', ',')); }
         var a = el('a', 'hf-ann-a', p.id);
+        a.id = 'hf-ann-' + encodeURIComponent(p.id);
         a.href = '#hf-p-' + encodeURIComponent(p.id);
         g.appendChild(a);
       });
@@ -419,7 +424,7 @@
   }
 
   function renderUnreadable(httpStatus) {
-    var title = httpStatus ? 'Summary unreadable (HTTP ' + httpStatus + ')' : 'Summary unreadable (no response)';
+    var title = 'Summary unreadable (' + httpText(httpStatus) + ')';
     var section = head('unreadable', null, false, title, 'Retry');
     section.className = 'hf-band hf-error';
     var mark = el('span', 'hf-err-i');
@@ -431,7 +436,6 @@
     $('hf-probes').hidden = true;
     $('hf-folds').textContent = '';
     $('hf-generated').textContent = 'The probe list appears once the summary loads. The policy below stays editable.';
-    section.setAttribute('role', 'alert');
     return title;
   }
 
@@ -464,12 +468,19 @@
     return row;
   }
 
-  function count(n, one, many) { return n + ' ' + plural(Number(n), one, many); }
+  // ponytail: the browser's locale formats the digits; the words stay English.
+  function num(n) { return Number(n).toLocaleString(); }
+
+  function count(n, one, many) { return num(n) + ' ' + plural(Number(n), one, many); }
+
+  // A request that never got an answer has no status: it reads 'no response', never 'HTTP 0'.
+  function httpText(status) { return status ? 'HTTP ' + status : 'no response'; }
 
   // The controls the checklist probe still checks, by their labels.
-  function controlsOn(c) {
+  // The labels of the controls on, restricted to the keys in named when given.
+  function controlsOn(c, named) {
     var off = (c.ChecklistOff || []).map(function (x) { return String(x).toLowerCase(); });
-    return Object.keys(CONTROLS).filter(function (k) { return off.indexOf(k.toLowerCase()) < 0; })
+    return Object.keys(CONTROLS).filter(function (k) { return off.indexOf(k.toLowerCase()) < 0 && (!named || named.indexOf(k) >= 0); })
       .map(function (k) { return CONTROLS[k]; });
   }
 
@@ -483,15 +494,18 @@
     if (!c || shown(p) === 'ok' || !SECTIONS[p.id]) { return null; }
     var text;
     if (p.id === 'images') {
-      text = 'Policy: warn from ' + count(c.ImagesWarnLost, 'lost image', 'lost images') + '; fail from ' + c.ImagesFailLost + ' lost or ' + c.ImagesFailPoints + ' coverage points.';
+      text = 'Policy: warn from ' + count(c.ImagesWarnLost, 'lost image', 'lost images') + '; fail from ' + count(c.ImagesFailLost, 'lost image', 'lost images') + ' or ' + num(c.ImagesFailPoints) + ' coverage points.';
     } else if (p.id === 'reconcile') {
-      text = 'Policy: warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + '; fail from ' + c.ReconcileFailCount + ' files or ' + c.ReconcileFailPercent + ' %.';
+      text = 'Policy: warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + '; fail from ' + count(c.ReconcileFailCount, 'file', 'files') + ' or ' + num(c.ReconcileFailPercent) + ' %.';
     } else if (p.id === 'watched') {
-      text = 'Policy: warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + '; fail from ' + c.WatchedFailLost + ' couples or ' + c.WatchedFailPercent + ' %.';
+      text = 'Policy: warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + '; fail from ' + count(c.WatchedFailLost, 'couple', 'couples') + ' or ' + num(c.WatchedFailPercent) + ' %.';
     } else if (p.id === 'busy') {
-      text = 'Policy: a WAL of ' + c.WalNoGoMegabytes + ' MiB blocks a restart.';
+      text = 'Policy: a WAL of ' + num(c.WalNoGoMegabytes) + ' MiB blocks a restart.';
     } else {
-      var on = controlsOn(c);
+      // Each reason line reads "<control>: <finding>"; a reason naming no control on falls back to all of them.
+      var named = reasonLines(p).map(function (l) { return l.split(':')[0]; });
+      var on = controlsOn(c, named);
+      if (on.length === 0) { on = controlsOn(c); }
       text = on.length === 0 ? 'Policy: all 5 checklist controls are off.'
         : on.length === 1 ? 'Policy: the control ' + quoted(on) + ' is on.'
           : 'Policy: the controls ' + quoted(on) + ' are on.';
@@ -535,10 +549,10 @@
     if (!c) { return; }
     var on = controlsOn(c).length;
     var relays = (c.RelayAddresses || []).length;
-    [['schedule', 'Schedule', null, 'Grace ' + c.GraceSeconds + ' s \u00b7 night window ' + hour(c.WindowStartHour) + ' to ' + hour(c.WindowEndHour) + ' \u00b7 loss window ' + count(c.LossWindowDays, 'day', 'days')],
-      ['reconcile', 'Files on disk and database', 'reconcile', 'Warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + ' \u00b7 fail from ' + c.ReconcileFailCount + ' or ' + c.ReconcileFailPercent + ' % \u00b7 ' + count((c.ReconcileIgnore || []).length, 'ignored glob', 'ignored globs')],
-      ['images', 'Images', 'images', 'Warn from ' + c.ImagesWarnLost + ' lost \u00b7 fail from ' + c.ImagesFailLost + ' or ' + c.ImagesFailPoints + ' points'],
-      ['watched', 'Watched state', 'watched', 'Warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + ' \u00b7 fail from ' + c.WatchedFailLost + ' or ' + c.WatchedFailPercent + ' %'],
+    [['schedule', 'Schedule', null, 'Grace ' + num(c.GraceSeconds) + ' s \u00b7 night window ' + hour(c.WindowStartHour) + ' to ' + hour(c.WindowEndHour) + ' \u00b7 loss window ' + count(c.LossWindowDays, 'day', 'days')],
+      ['reconcile', 'Files on disk and database', 'reconcile', 'Warn from ' + count(c.ReconcileWarnCount, 'file', 'files') + ' \u00b7 fail from ' + num(c.ReconcileFailCount) + ' or ' + num(c.ReconcileFailPercent) + ' % \u00b7 ' + count((c.ReconcileIgnore || []).length, 'ignored glob', 'ignored globs')],
+      ['images', 'Images', 'images', 'Warn from ' + num(c.ImagesWarnLost) + ' lost \u00b7 fail from ' + num(c.ImagesFailLost) + ' or ' + num(c.ImagesFailPoints) + ' points'],
+      ['watched', 'Watched state', 'watched', 'Warn from ' + count(c.WatchedWarnLost, 'couple', 'couples') + ' \u00b7 fail from ' + num(c.WatchedFailLost) + ' or ' + num(c.WatchedFailPercent) + ' %'],
       ['checklist', 'After-upgrade checklist', 'checklist', on + ' of 5 controls on \u00b7 ' + count(relays, 'relay', 'relays') + ' \u00b7 ' + count((c.ExpectedSettings || []).length, 'rule', 'rules')]
     ].forEach(function (row) {
       var target = 'hf-sec-' + row[0];
@@ -556,9 +570,9 @@
   }
 
   // A sentence under the row, kept in page.notes so a re-render does not lose it. A refusal carries the unknown shape.
+  // No live role: the note is re-created on every render, and #hf-live already says what it says.
   function note(n) {
     var line = el('p', 'hf-note');
-    line.setAttribute('role', 'status');
     if (n.refused) { line.appendChild(icon('unknown')); }
     line.appendChild(el('span', null, n.text));
     return line;
@@ -615,6 +629,7 @@
     box.open = page.open[kind] === true;
     box.addEventListener('toggle', function () { page.open[kind] = box.open; });
     var summary = el2(box, 'summary');
+    summary.id = 'hf-fold-' + kind;
     // Spaces as text: margins and flex gaps part the words on screen only, a screen reader would join them.
     var left = el2(summary, 'span', 'hf-fold-l');
     left.appendChild(icon(kind === 'ok' ? 'ok' : 'unknown'));
@@ -667,13 +682,20 @@
     }
   }
 
-  // A re-render replaces every row, so focus on a Run or a row goes back to the element of the same id: a measure
-  // ending elsewhere never drops it.
+  // A re-render replaces the header links, every row and the fold, so focus on one of them goes back to the element
+  // of the same id: a measure ending elsewhere never drops it. Returns the header title.
   function refreshProbes(s) {
     var had = document.activeElement;
-    var keep = had && had.id && /^hf-(run|p)-/.test(had.id) && root.contains(had) ? had.id : null;
+    var keep = had && had.id && /^hf-(run|p|fold|ann)-/.test(had.id) && root.contains(had) ? had.id : null;
+    var title = renderHeader(s);
     renderProbes(s);
     if (keep) { focusOn(keep); }
+    return title;
+  }
+
+  // A node a render removed or hid: focus on it has dropped to the page body.
+  function gone(node) {
+    return !!node && node !== document.body && (!node.isConnected || !!node.closest('[hidden]'));
   }
 
   // The header title is announced when it changes, and on every explicit refresh. A lead (the outcome of a measure)
@@ -681,15 +703,19 @@
   function loadSummary(always, lead) {
     return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(function (s) {
       page.summary = s;
-      refreshProbes(s);
+      var title = refreshProbes(s);
       renderSectionVerdicts(s);
       renderIndex(page.config, s);
-      return renderHeader(s);
+      return title;
     }, function (r) {
       page.summary = null;
       renderSectionVerdicts(null);
       renderIndex(page.config, null);
-      return renderUnreadable(r && r.status);
+      // The probe list hides: focus on it moves to the header's Retry.
+      var had = document.activeElement;
+      var title = renderUnreadable(r && r.status);
+      if (gone(had)) { $('hf-refresh').focus(); }
+      return title;
     }).then(function (title) {
       var changed = always === true || title !== page.lastTitle;
       page.lastTitle = title;
@@ -709,7 +735,7 @@
       if (value === 'server not idle: heavy probes wait') { return 'Not run: the server is not idle (playback, scan or task). Heavy probes wait for idle.'; }
       if (value && typeof value === 'object' && value.disabled === true) { return 'Not run: this probe is disabled until Jellyfin restarts.'; }
     }
-    return 'Not run (HTTP ' + (status || 0) + ')' + (body ? ': ' + body.slice(0, 300) : '');
+    return 'Not run (' + httpText(status) + ')' + (body ? ': ' + body.slice(0, 300) : '');
   }
 
   function runProbe(id, button) {
@@ -737,7 +763,9 @@
         // A focus kept on this Run follows the re-render; focus is only given back when it was lost, so an
         // administrator who moved to the policy during a long measure keeps their place.
         var lost = !document.activeElement || document.activeElement === document.body;
-        return loadSummary(false, why || id + ' measured.').then(function () {
+        // The live region gets the refusal without a raw body: the note shows it, a screen reader is spared it.
+        var said = why ? why.replace(/^(Not run \(HTTP \d+\)): [\s\S]*$/, '$1') : id + ' measured.';
+        return loadSummary(false, said).then(function () {
           if (lost) { focusOn('hf-run-' + encodeURIComponent(id)); }
         });
       });
@@ -747,7 +775,8 @@
   function focusOn(id) {
     var target = $(id) || $(id.replace(/^hf-run-/, 'hf-p-'));
     if (!target || !root.contains(target) || target === document.activeElement) { return; }
-    var box = target.closest('details');
+    // A fold's own summary is focused as it stands: only a row inside a closed fold opens it.
+    var box = target.tagName === 'SUMMARY' ? null : target.closest('details');
     if (box && !box.open) { box.open = true; }
     target.focus();
   }
@@ -758,7 +787,7 @@
     $('hf-form').hidden = false;
     renderErrors([]);
     // The starting header quotes the grace delay, which only the policy knows.
-    if (page.summary) { renderHeader(page.summary); refreshProbes(page.summary); }
+    if (page.summary) { refreshProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
     LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
     renderIndex(c, page.summary);
@@ -857,13 +886,16 @@
   }
 
   // Without a policy read from the server, the form would send its blanks over it: it gives way to a Retry.
+  // A Save whose read-back fails hides the form under the focus: focus moves to Retry.
   function renderPolicyUnreadable(httpStatus) {
     page.config = null;
+    var had = document.activeElement;
     renderErrors([]);
     $('hf-form').hidden = true;
     renderIndex(null, page.summary);
-    $('hf-pol-why').textContent = 'Healfin could not read its policy (' + (httpStatus ? 'HTTP ' + httpStatus : 'no response') + '); nothing can be saved until it loads.';
+    $('hf-pol-why').textContent = 'Healfin could not read its policy (' + httpText(httpStatus) + '); nothing can be saved until it loads.';
     $('hf-pol-unread').hidden = false;
+    if (gone(had)) { $('hf-pol-retry').focus(); }
   }
 
   function loadPolicy() {
@@ -894,7 +926,7 @@
       return loadPolicy();
     }, function (r) {
       Dashboard.hideLoadingMsg();
-      errorSummary([{ id: null, text: 'The policy could not be saved (HTTP ' + ((r && r.status) || 0) + ').' }]);
+      errorSummary([{ id: null, text: 'The policy could not be saved (' + httpText(r && r.status) + ').' }]);
     });
   }
 

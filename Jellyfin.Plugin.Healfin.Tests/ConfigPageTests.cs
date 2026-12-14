@@ -156,7 +156,7 @@ public class ConfigPageTests
         var page = Page();
         foreach (var label in new[]
                  {
-                     "need a look", "probes ok", "Summary unreadable (HTTP ", "Dashboard, Logs", "Starting",
+                     "need a look", "probes ok", "Summary unreadable (", "Dashboard, Logs", "Starting",
                      "Not stable yet", "Stable since", "Updated", "hf-live",
                  })
         {
@@ -173,11 +173,12 @@ public class ConfigPageTests
     }
 
     [Fact]
-    public void UnreadableSummary_IsAnnouncedAsAnAlert()
+    public void Script_AnnouncesOnlyThroughTheOneLiveRegion()
     {
-        Assert.Contains("section.setAttribute('role', 'alert');", Function("renderUnreadable"), StringComparison.Ordinal);
-        // Every other state clears the role again, so only the error interrupts.
-        Assert.Contains("section.removeAttribute('role');", Function("head"), StringComparison.Ordinal);
+        // #hf-live is the only channel: a role set by the script (a status per note, an alert on the header) is
+        // re-created on every rebuild and makes a screen reader read the same outcome twice.
+        Assert.DoesNotContain("setAttribute('role'", Script(), StringComparison.Ordinal);
+        Assert.Contains("announce(title);", Function("loadSummary"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -320,7 +321,7 @@ public class ConfigPageTests
             "Not run: another measure is running. Try again in a few minutes.",
             "Not run: the server is not idle (playback, scan or task). Heavy probes wait for idle.",
             "Not run: this probe is disabled until Jellyfin restarts.",
-            "Not run (HTTP ",
+            "Not run (",
             "Running…",
             "Disabled until Jellyfin restarts.",
         })
@@ -350,7 +351,7 @@ public class ConfigPageTests
     public void Run_ShowsAnUnknownRefusalWithTheBodyReceived()
     {
         Assert.EndsWith(
-            "return 'Not run (HTTP ' + (status || 0) + ')' + (body ? ': ' + body.slice(0, 300) : ''); }",
+            "return 'Not run (' + httpText(status) + ')' + (body ? ': ' + body.slice(0, 300) : ''); }",
             Function("refusal"),
             StringComparison.Ordinal);
     }
@@ -375,9 +376,10 @@ public class ConfigPageTests
     }
 
     [Fact]
-    public void RunNote_IsReadAsAStatus()
+    public void RunRefusal_IsAnnouncedWithoutTheRawBody()
     {
-        Assert.Contains("line.setAttribute('role', 'status');", Function("note"), StringComparison.Ordinal);
+        // The note keeps up to 300 characters of the body; the live region says only "Not run (HTTP n)".
+        Assert.Contains("var said = why ? why.replace(/^(Not run \\(HTTP \\d+\\)): [\\s\\S]*$/, '$1') : id + ' measured.';", Function("runProbe"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -398,6 +400,35 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void Rerender_KeepsFocusOnAFoldOrAHeaderLink()
+    {
+        // The fold summary and the header links are rebuilt by every summary load: without a stable id, a keyboard
+        // user on them lands on the page body when a measure ends.
+        Assert.Contains("summary.id = 'hf-fold-' + kind;", Function("fold"), StringComparison.Ordinal);
+        Assert.Contains("a.id = 'hf-ann-' + encodeURIComponent(p.id);", Function("names"), StringComparison.Ordinal);
+        var render = Function("refreshProbes");
+        Assert.Contains("/^hf-(run|p|fold|ann)-/.test(had.id)", render, StringComparison.Ordinal);
+        // The header is rebuilt between the capture and the restore, so its links are covered too.
+        Assert.Contains("var title = renderHeader(s); renderProbes(s); if (keep) { focusOn(keep); } return title; }", render, StringComparison.Ordinal);
+        Assert.Contains("var title = refreshProbes(s);", Function("loadSummary"), StringComparison.Ordinal);
+        // Focus kept on a closed fold's summary leaves the fold closed.
+        Assert.Contains("var box = target.tagName === 'SUMMARY' ? null : target.closest('details');", Function("focusOn"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HiddenSection_HandsFocusToItsRetry()
+    {
+        // Focus inside what a render removes or hides drops to the page body; it goes to the Retry that replaces it.
+        Assert.Equal(
+            "{ return !!node && node !== document.body && (!node.isConnected || !!node.closest('[hidden]')); }",
+            Function("gone"));
+        var summary = Function("loadSummary");
+        Assert.Contains("var had = document.activeElement; var title = renderUnreadable(r && r.status); if (gone(had)) { $('hf-refresh').focus(); } return title;", summary, StringComparison.Ordinal);
+        var policy = Function("renderPolicyUnreadable");
+        Assert.EndsWith("$('hf-pol-unread').hidden = false; if (gone(had)) { $('hf-pol-retry').focus(); } }", policy, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Run_GivesFocusBackOnlyWhenItWasLost()
     {
         var run = Function("runProbe");
@@ -411,7 +442,7 @@ public class ConfigPageTests
     {
         Assert.Contains("if (lead) { announce(changed ? lead + ' ' + title : lead); } else if (changed) { announce(title); }", Function("loadSummary"), StringComparison.Ordinal);
         var run = Function("runProbe");
-        Assert.Contains("return loadSummary(false, why || id + ' measured.')", run, StringComparison.Ordinal);
+        Assert.Contains("return loadSummary(false, said)", run, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(run, @"announce\("));
     }
 
@@ -543,6 +574,28 @@ public class ConfigPageTests
         Regex.Matches(code, @"\bc\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
+    public void GovernedSections_FollowTheValidatedMockup()
+    {
+        // Each governed legend says which probe judges it.
+        var page = Page();
+        foreach (var id in new[] { "reconcile", "images", "watched", "checklist" })
+        {
+            Assert.Contains("<p class=\"fieldDescription\">Judged by the " + id + " probe.", page, StringComparison.Ordinal);
+        }
+
+        // The checklist line names the controls behind the finding, not every control on.
+        var line = Function("thresholdLine");
+        Assert.Contains("var named = reasonLines(p).map(function (l) { return l.split(':')[0]; });", line, StringComparison.Ordinal);
+        Assert.Contains("var on = controlsOn(c, named);", line, StringComparison.Ordinal);
+        Assert.Contains("(!named || named.indexOf(k) >= 0)", Function("controlsOn"), StringComparison.Ordinal);
+        Assert.Contains("if (on.length === 0) { on = controlsOn(c); }", line, StringComparison.Ordinal);
+
+        // Header names are read as a list, not run together.
+        Assert.Contains("if (i > 0) { g.appendChild(el('span', 'hf-ann-c', ',')); }", Function("names"), StringComparison.Ordinal);
+        Assert.Matches(@"#HealfinConfigPage \.hf-ann-c\{[^}]*margin:0 10px 0 -10px", Style());
+    }
+
+    [Fact]
     public void ThresholdLines_QuoteTheFieldsOfTheirOwnProbe()
     {
         // A line that quoted another section's value would state a threshold the probe is not judged by.
@@ -639,9 +692,9 @@ public class ConfigPageTests
     {
         // A form left on screen with no policy behind it would offer blanks to save over the real one.
         var unread = Function("renderPolicyUnreadable");
-        Assert.StartsWith("{ page.config = null; renderErrors([]); $('hf-form').hidden = true;", unread, StringComparison.Ordinal);
+        Assert.StartsWith("{ page.config = null; var had = document.activeElement; renderErrors([]); $('hf-form').hidden = true;", unread, StringComparison.Ordinal);
         Assert.Contains("$('hf-pol-why').textContent = 'Healfin could not read its policy (", unread, StringComparison.Ordinal);
-        Assert.EndsWith("$('hf-pol-unread').hidden = false; }", unread, StringComparison.Ordinal);
+        Assert.Contains("$('hf-pol-unread').hidden = false;", unread, StringComparison.Ordinal);
         Assert.Contains("function (r) { renderPolicyUnreadable(r && r.status); }", Function("loadPolicy"), StringComparison.Ordinal);
         // A policy read again puts the form back and clears the faults of the last attempt.
         Assert.StartsWith(
@@ -711,5 +764,43 @@ public class ConfigPageTests
         Assert.DoesNotContain("Dashboard.alert", script);
         Assert.DoesNotContain("alert(", script);
         Assert.DoesNotContain("confirm(", script);
+    }
+
+    [Fact]
+    public void Page_FormatsEveryPolicyNumber_AndCountsEveryFailValue()
+    {
+        // num() is the one door for a number: thousands separators, no float noise such as 0.30000000000000004.
+        Assert.Contains("toLocaleString", Function("num"), StringComparison.Ordinal);
+        Assert.Contains("num(n)", Function("count"), StringComparison.Ordinal);
+
+        // No policy value reaches the text raw, and a fail value gets its plural like a warn value.
+        foreach (var name in new[] { "thresholdLine", "renderIndex" })
+        {
+            var body = Function(name);
+            Assert.DoesNotMatch(@"\+ c\.\w+ \+", body);
+            Assert.DoesNotMatch(@"\+ c\.\w+;", body);
+        }
+
+        var line = Function("thresholdLine");
+        Assert.Contains("count(c.ImagesFailLost, 'lost image', 'lost images')", line, StringComparison.Ordinal);
+        Assert.Contains("count(c.ReconcileFailCount, 'file', 'files')", line, StringComparison.Ordinal);
+        Assert.Contains("count(c.WatchedFailLost, 'couple', 'couples')", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Page_SaysNoResponse_WhenARequestGotNoStatus()
+    {
+        var http = Function("httpText");
+        Assert.Contains("'HTTP ' + status", http, StringComparison.Ordinal);
+        Assert.Contains("'no response'", http, StringComparison.Ordinal);
+
+        // Every path that names a failed request goes through httpText: none prints HTTP 0.
+        Assert.DoesNotContain("|| 0)", Script(), StringComparison.Ordinal);
+        foreach (var name in new[] { "renderUnreadable", "refusal", "renderPolicyUnreadable", "save" })
+        {
+            var body = Function(name);
+            Assert.Contains("httpText(", body, StringComparison.Ordinal);
+            Assert.DoesNotContain("'HTTP '", body, StringComparison.Ordinal);
+        }
     }
 }
