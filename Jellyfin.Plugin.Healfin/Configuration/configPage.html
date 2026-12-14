@@ -382,6 +382,7 @@
       g.appendChild(el('b', null, WORDS[v] + ':'));
       group.forEach(function (p) {
         var a = el('a', 'hf-ann-a', p.id);
+        a.id = 'hf-ann-' + encodeURIComponent(p.id);
         a.href = '#hf-p-' + encodeURIComponent(p.id);
         g.appendChild(a);
       });
@@ -619,6 +620,7 @@
     box.open = page.open[kind] === true;
     box.addEventListener('toggle', function () { page.open[kind] = box.open; });
     var summary = el2(box, 'summary');
+    summary.id = 'hf-fold-' + kind;
     // Spaces as text: margins and flex gaps part the words on screen only, a screen reader would join them.
     var left = el2(summary, 'span', 'hf-fold-l');
     left.appendChild(icon(kind === 'ok' ? 'ok' : 'unknown'));
@@ -671,13 +673,20 @@
     }
   }
 
-  // A re-render replaces every row, so focus on a Run or a row goes back to the element of the same id: a measure
-  // ending elsewhere never drops it.
+  // A re-render replaces the header links, every row and the fold, so focus on one of them goes back to the element
+  // of the same id: a measure ending elsewhere never drops it. Returns the header title.
   function refreshProbes(s) {
     var had = document.activeElement;
-    var keep = had && had.id && /^hf-(run|p)-/.test(had.id) && root.contains(had) ? had.id : null;
+    var keep = had && had.id && /^hf-(run|p|fold|ann)-/.test(had.id) && root.contains(had) ? had.id : null;
+    var title = renderHeader(s);
     renderProbes(s);
     if (keep) { focusOn(keep); }
+    return title;
+  }
+
+  // A node a render removed or hid: focus on it has dropped to the page body.
+  function gone(node) {
+    return !!node && node !== document.body && (!node.isConnected || !!node.closest('[hidden]'));
   }
 
   // The header title is announced when it changes, and on every explicit refresh. A lead (the outcome of a measure)
@@ -685,15 +694,19 @@
   function loadSummary(always, lead) {
     return ApiClient.getJSON(ApiClient.getUrl('Healfin/Summary')).then(function (s) {
       page.summary = s;
-      refreshProbes(s);
+      var title = refreshProbes(s);
       renderSectionVerdicts(s);
       renderIndex(page.config, s);
-      return renderHeader(s);
+      return title;
     }, function (r) {
       page.summary = null;
       renderSectionVerdicts(null);
       renderIndex(page.config, null);
-      return renderUnreadable(r && r.status);
+      // The probe list hides: focus on it moves to the header's Retry.
+      var had = document.activeElement;
+      var title = renderUnreadable(r && r.status);
+      if (gone(had)) { $('hf-refresh').focus(); }
+      return title;
     }).then(function (title) {
       var changed = always === true || title !== page.lastTitle;
       page.lastTitle = title;
@@ -753,7 +766,8 @@
   function focusOn(id) {
     var target = $(id) || $(id.replace(/^hf-run-/, 'hf-p-'));
     if (!target || !root.contains(target) || target === document.activeElement) { return; }
-    var box = target.closest('details');
+    // A fold's own summary is focused as it stands: only a row inside a closed fold opens it.
+    var box = target.tagName === 'SUMMARY' ? null : target.closest('details');
     if (box && !box.open) { box.open = true; }
     target.focus();
   }
@@ -764,7 +778,7 @@
     $('hf-form').hidden = false;
     renderErrors([]);
     // The starting header quotes the grace delay, which only the policy knows.
-    if (page.summary) { renderHeader(page.summary); refreshProbes(page.summary); }
+    if (page.summary) { refreshProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
     LISTS.forEach(function (k) { $('hf-' + k).value = (c[k] || []).join('\n'); });
     renderIndex(c, page.summary);
@@ -863,13 +877,16 @@
   }
 
   // Without a policy read from the server, the form would send its blanks over it: it gives way to a Retry.
+  // A Save whose read-back fails hides the form under the focus: focus moves to Retry.
   function renderPolicyUnreadable(httpStatus) {
     page.config = null;
+    var had = document.activeElement;
     renderErrors([]);
     $('hf-form').hidden = true;
     renderIndex(null, page.summary);
     $('hf-pol-why').textContent = 'Healfin could not read its policy (' + httpText(httpStatus) + '); nothing can be saved until it loads.';
     $('hf-pol-unread').hidden = false;
+    if (gone(had)) { $('hf-pol-retry').focus(); }
   }
 
   function loadPolicy() {

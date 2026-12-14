@@ -400,6 +400,35 @@ public class ConfigPageTests
     }
 
     [Fact]
+    public void Rerender_KeepsFocusOnAFoldOrAHeaderLink()
+    {
+        // The fold summary and the header links are rebuilt by every summary load: without a stable id, a keyboard
+        // user on them lands on the page body when a measure ends.
+        Assert.Contains("summary.id = 'hf-fold-' + kind;", Function("fold"), StringComparison.Ordinal);
+        Assert.Contains("a.id = 'hf-ann-' + encodeURIComponent(p.id);", Function("names"), StringComparison.Ordinal);
+        var render = Function("refreshProbes");
+        Assert.Contains("/^hf-(run|p|fold|ann)-/.test(had.id)", render, StringComparison.Ordinal);
+        // The header is rebuilt between the capture and the restore, so its links are covered too.
+        Assert.Contains("var title = renderHeader(s); renderProbes(s); if (keep) { focusOn(keep); } return title; }", render, StringComparison.Ordinal);
+        Assert.Contains("var title = refreshProbes(s);", Function("loadSummary"), StringComparison.Ordinal);
+        // Focus kept on a closed fold's summary leaves the fold closed.
+        Assert.Contains("var box = target.tagName === 'SUMMARY' ? null : target.closest('details');", Function("focusOn"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HiddenSection_HandsFocusToItsRetry()
+    {
+        // Focus inside what a render removes or hides drops to the page body; it goes to the Retry that replaces it.
+        Assert.Equal(
+            "{ return !!node && node !== document.body && (!node.isConnected || !!node.closest('[hidden]')); }",
+            Function("gone"));
+        var summary = Function("loadSummary");
+        Assert.Contains("var had = document.activeElement; var title = renderUnreadable(r && r.status); if (gone(had)) { $('hf-refresh').focus(); } return title;", summary, StringComparison.Ordinal);
+        var policy = Function("renderPolicyUnreadable");
+        Assert.EndsWith("$('hf-pol-unread').hidden = false; if (gone(had)) { $('hf-pol-retry').focus(); } }", policy, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Run_GivesFocusBackOnlyWhenItWasLost()
     {
         var run = Function("runProbe");
@@ -641,9 +670,9 @@ public class ConfigPageTests
     {
         // A form left on screen with no policy behind it would offer blanks to save over the real one.
         var unread = Function("renderPolicyUnreadable");
-        Assert.StartsWith("{ page.config = null; renderErrors([]); $('hf-form').hidden = true;", unread, StringComparison.Ordinal);
+        Assert.StartsWith("{ page.config = null; var had = document.activeElement; renderErrors([]); $('hf-form').hidden = true;", unread, StringComparison.Ordinal);
         Assert.Contains("$('hf-pol-why').textContent = 'Healfin could not read its policy (", unread, StringComparison.Ordinal);
-        Assert.EndsWith("$('hf-pol-unread').hidden = false; }", unread, StringComparison.Ordinal);
+        Assert.Contains("$('hf-pol-unread').hidden = false;", unread, StringComparison.Ordinal);
         Assert.Contains("function (r) { renderPolicyUnreadable(r && r.status); }", Function("loadPolicy"), StringComparison.Ordinal);
         // A policy read again puts the form back and clears the faults of the last attempt.
         Assert.StartsWith(
