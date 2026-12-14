@@ -24,10 +24,10 @@ public class ReconcileTests
         var probe = Probe();
         var lossy = new RootCount("/m", false, 999, 1000, 1, 0, 0);
         var first = Judge(probe, lossy);
-        Assert.Equal((Verdict.Unknown, "settling 1/3: 1 dead, 0 absent, 0 empty folder(s)"), (first.Status, first.Reason));
+        Assert.Equal((Verdict.Unknown, "settling 1/3: 1 dead, 0 absent"), (first.Status, first.Reason));
         Assert.Equal(TimeSpan.FromMinutes(5), probe.Cadence);
         Assert.Equal(Verdict.Unknown, Judge(probe, lossy).Status);
-        Assert.Equal((Verdict.Warn, "1 dead, 0 absent, 0 empty folder(s)"), (Judge(probe, lossy).Status, Judge(probe, lossy).Reason));
+        Assert.Equal((Verdict.Warn, "1 dead, 0 absent"), (Judge(probe, lossy).Status, Judge(probe, lossy).Reason));
         Assert.Equal(TimeSpan.FromHours(24), probe.Cadence);
 
         // A different count restarts the plateau; a return to clean is ok at once.

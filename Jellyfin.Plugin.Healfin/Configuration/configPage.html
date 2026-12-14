@@ -190,6 +190,9 @@
       <legend><span>After-upgrade checklist</span><span id="hf-st-checklist" class="hf-sec-st"></span></legend>
       <p class="fieldDescription">Judged by the checklist probe. A control turned off is not checked.</p>
       <div id="hf-checklist-off"></div>
+      <label class="inputLabel" for="hf-ExcusedPlugins">Excused plugins, one name per line</label>
+      <textarea id="hf-ExcusedPlugins" spellcheck="false"></textarea>
+      <div class="fieldDescription">A known, accepted plugin problem (e.g. waiting for an upstream build). The other plugins are still checked.</div>
       <label class="inputLabel" for="hf-RelayAddresses">Relay or reverse proxy addresses, one per line</label>
       <textarea id="hf-RelayAddresses" spellcheck="false"></textarea>
       <label class="inputLabel" for="hf-ExpectedSettings">Expected settings, one rule per line</label>
@@ -207,7 +210,7 @@
   var NUMBERS = ['GraceSeconds', 'WindowStartHour', 'WindowEndHour', 'LossWindowDays', 'RetentionDays', 'WalNoGoMegabytes',
     'ReconcileWarnCount', 'ReconcileFailCount', 'ReconcileFailPercent', 'ReconcileRootTimeoutMinutes',
     'ImagesWarnLost', 'ImagesFailLost', 'ImagesFailPoints', 'WatchedWarnLost', 'WatchedFailLost', 'WatchedFailPercent', 'WatchedRetentionDays'];
-  var LISTS = ['ReconcileIgnore', 'RelayAddresses', 'ExpectedSettings'];
+  var LISTS = ['ReconcileIgnore', 'RelayAddresses', 'ExpectedSettings', 'ExcusedPlugins'];
   var VERDICTS = ['ok', 'warn', 'fail', 'unknown', 'off'];
   var WORDS = { ok: 'Ok', warn: 'Warn', fail: 'Fail', unknown: 'Unknown', off: 'Off' };
   var SVG = 'http://www.w3.org/2000/svg';

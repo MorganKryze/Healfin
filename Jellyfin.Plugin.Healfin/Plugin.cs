@@ -25,6 +25,14 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// <summary>The native configuration page: no script is injected into the web client.</summary>
     public IEnumerable<PluginPageInfo> GetPages() =>
     [
-        new PluginPageInfo { Name = Name, EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.configPage.html" },
+        // Pinned in the dashboard menu (12.x reads EnableInMainMenu, DisplayName and MenuIcon, a Material icon name).
+        new PluginPageInfo
+        {
+            Name = Name,
+            EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.configPage.html",
+            EnableInMainMenu = true,
+            DisplayName = "Healfin",
+            MenuIcon = "monitor_heart",
+        },
     ];
 }

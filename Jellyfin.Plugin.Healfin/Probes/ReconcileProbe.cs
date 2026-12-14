@@ -29,9 +29,16 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
 
     public bool Heavy => true;
 
+    // Walks every library root: on spinning disks it competes with playback and scans.
+    public bool NeedsIdle => true;
+
     public TimeSpan MaxDuration => TimeSpan.FromMinutes(30);
 
-    public sealed record RootCount(string Root, bool Unreachable, int Files, int Items, int Dead, int Absent, int EmptyFolders);
+    public sealed record RootCount(string Root, bool Unreachable, int Files, int Items, int Dead, int Absent, int EmptyFolders)
+    {
+        /// <summary>Time spent on the root: says which one is slow (prod: 2.8 s to 977 s for the whole run).</summary>
+        public long Ms { get; init; }
+    }
 
     public sealed record Detail(IReadOnlyList<RootCount> Roots, IReadOnlyList<string> Dead, IReadOnlyList<string> Absent, IReadOnlyList<string> EmptyFolders);
 
@@ -55,6 +62,7 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
             // ponytail: the blocked thread stays parked until the mount answers; nothing better exists from managed code.
             var lists = (Dead: new List<string>(), Absent: new List<string>(), Empty: new List<string>());
             RootCount count;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 count = await Task.Run(() => Reconcile(root, items, extensions, config.ReconcileIgnore, lists.Dead, lists.Absent, lists.Empty, cancellationToken), cancellationToken)
@@ -63,11 +71,11 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
             }
             catch (TimeoutException)
             {
-                counts.Add(new RootCount(root, true, 0, items.Count(p => p.StartsWith(root + "/", StringComparison.Ordinal)), 0, 0, 0));
+                counts.Add(new RootCount(root, true, 0, items.Count(p => p.StartsWith(root + "/", StringComparison.Ordinal)), 0, 0, 0) { Ms = Elapsed(started) });
                 continue;
             }
 
-            counts.Add(count);
+            counts.Add(count with { Ms = Elapsed(started) });
             dead.AddRange(lists.Dead);
             absent.AddRange(lists.Absent);
             empty.AddRange(lists.Empty);
@@ -87,7 +95,7 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
 
         var reason = unreachable > 0
             ? $"{unreachable} root(s) unreachable; {dead} dead, {absent} absent"
-            : $"{dead} dead, {absent} absent, {empty} empty folder(s)";
+            : $"{dead} dead, {absent} absent";
         var data = new Dictionary<string, object>
         {
             ["files"] = files, ["items"] = items, ["dead"] = dead, ["absent"] = absent,
@@ -106,6 +114,8 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
             : Verdict.Ok;
         return new ProbeResult(status, reason, data) { Detail = detail };
     }
+
+    private static long Elapsed(long started) => (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
     private static bool Over(int count, int total, PluginConfiguration config) =>
         count >= config.ReconcileFailCount || (total > 0 && count * 100.0 / total >= config.ReconcileFailPercent);

@@ -22,11 +22,29 @@ public class ChecklistTests
             [("Healfin", "0.1.0.0", "12.4.0.0", PluginStatus.Active, true), ("Other", "1.0", abi, status, loaded)], new Version(12, 4, 0)).Status);
 
     [Fact]
+    public void AnExcusedPlugin_NoLongerCounts_TheOthersStillDo()
+    {
+        var getAvatar = ("GetAvatar", "1.0", "10.11.10.0", PluginStatus.Active, true);
+        var server = new Version(12, 4, 0);
+        var excused = ChecklistProbe.JudgePlugins([getAvatar], server, ["getavatar"]);
+        Assert.Equal(Verdict.Ok, excused.Status);
+        Assert.Contains("GetAvatar 1.0 abi 10.11.10.0: Active, excused", excused.Details);
+        Assert.Equal(Verdict.Fail, ChecklistProbe.JudgePlugins([getAvatar, ("Broken", "1.0", "12.4.0.0", PluginStatus.Malfunctioned, false)], server, ["GetAvatar"]).Status);
+    }
+
+    [Fact]
+    public void DefaultVersion_NamesTheFilm()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal([$"Some Film (2016) ({id:N})"], ChecklistProbe.JudgeDefaultVersions([(id, "Some Film (2016)", [300L, 500L])]).Details);
+    }
+
+    [Fact]
     public void DefaultVersion_WantsTheHeaviestFirst()
     {
-        Assert.Equal(Verdict.Off, ChecklistProbe.JudgeDefaultVersions([(Guid.NewGuid(), [100L])]).Status);
-        Assert.Equal(Verdict.Ok, ChecklistProbe.JudgeDefaultVersions([(Guid.NewGuid(), [500L, 300L])]).Status);
-        var wrong = ChecklistProbe.JudgeDefaultVersions([(Guid.NewGuid(), [500L, 300L]), (Guid.NewGuid(), [300L, 500L])]);
+        Assert.Equal(Verdict.Off, ChecklistProbe.JudgeDefaultVersions([(Guid.NewGuid(), "Film", [100L])]).Status);
+        Assert.Equal(Verdict.Ok, ChecklistProbe.JudgeDefaultVersions([(Guid.NewGuid(), "Film", [500L, 300L])]).Status);
+        var wrong = ChecklistProbe.JudgeDefaultVersions([(Guid.NewGuid(), "Film", [500L, 300L]), (Guid.NewGuid(), "Film", [300L, 500L])]);
         Assert.Equal((Verdict.Warn, "1/2 film(s) serve a lighter version first"), (wrong.Status, wrong.Reason));
     }
 

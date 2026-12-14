@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Jellyfin.Plugin.Healfin.Probes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -10,12 +11,12 @@ public sealed record ImageCount(string Library, string ItemType, string ImageTyp
 
 /// <summary>
 /// Healfin's own SQLite file (never jellyfin.db): the latest result of each probe, and its worst verdict of each day.
-/// If the file cannot be used, every call becomes a no-op and results live in memory only.
-/// ponytail: a result's Data is not kept; it describes live state and is re-measured once the server is stable.
+/// If the file cannot be used, every call becomes a no-op and results live in memory only. A result keeps its data and
+/// detail: a nightly probe is not re-measured before the next night, and its detail must survive a restart.
 /// </summary>
 public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposable
 {
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
 
     private const string SchemaV1 = """
         BEGIN;
@@ -50,6 +51,17 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
         COMMIT;
         """;
 
+    private const string SchemaV5 = """
+        BEGIN;
+        ALTER TABLE latest ADD COLUMN data TEXT;
+        ALTER TABLE latest ADD COLUMN detail TEXT;
+        PRAGMA user_version = 5;
+        COMMIT;
+        """;
+
+    // Same shape as the API answers (camelCase), so a stored detail is served as it was measured.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
     // ponytail: one connection behind one lock; the writes are a few rows a minute.
     private readonly Lock _gate = new();
     private SqliteConnection? _db;
@@ -68,11 +80,16 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
             try
             {
                 using var cmd = db.CreateCommand();
-                cmd.CommandText = "SELECT probe, status, reason, at FROM latest";
+                cmd.CommandText = "SELECT probe, status, reason, at, data, detail FROM latest";
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
                 {
-                    var result = new ProbeResult(Enum.Parse<Verdict>(r.GetString(1), ignoreCase: true), r.GetString(2));
+                    var data = r.IsDBNull(4) ? null : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(r.GetString(4), Json)?
+                        .ToDictionary(kv => kv.Key, kv => Plain(kv.Value));
+                    var result = new ProbeResult(Enum.Parse<Verdict>(r.GetString(1), ignoreCase: true), r.GetString(2), data)
+                    {
+                        Detail = r.IsDBNull(5) ? null : JsonSerializer.Deserialize<JsonElement>(r.GetString(5)),
+                    };
                     rows.Add((r.GetString(0), result, DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3))));
                 }
             }
@@ -123,8 +140,9 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
                 using var cmd = db.CreateCommand();
                 // ponytail: the retention purge runs on every save; the daily table holds probes x days rows, a few thousand at most.
                 cmd.CommandText = """
-                    INSERT INTO latest VALUES ($p, $s, $r, $at)
-                      ON CONFLICT (probe) DO UPDATE SET status = excluded.status, reason = excluded.reason, at = excluded.at;
+                    INSERT INTO latest VALUES ($p, $s, $r, $at, $data, $detail)
+                      ON CONFLICT (probe) DO UPDATE SET status = excluded.status, reason = excluded.reason, at = excluded.at,
+                        data = excluded.data, detail = excluded.detail;
                     INSERT INTO daily VALUES ($p, $day, $s, $r, $rank)
                       ON CONFLICT (probe, day) DO UPDATE SET status = excluded.status, reason = excluded.reason, rank = excluded.rank
                       WHERE excluded.rank >= daily.rank;
@@ -134,6 +152,8 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
                 cmd.Parameters.AddWithValue("$s", result.Status.Wire());
                 cmd.Parameters.AddWithValue("$r", result.Reason);
                 cmd.Parameters.AddWithValue("$at", at.ToUnixTimeMilliseconds());
+                cmd.Parameters.AddWithValue("$data", result.Data is null ? DBNull.Value : JsonSerializer.Serialize(result.Data, Json));
+                cmd.Parameters.AddWithValue("$detail", result.Detail is null ? DBNull.Value : JsonSerializer.Serialize(result.Detail, Json));
                 cmd.Parameters.AddWithValue("$day", Day(at));
                 cmd.Parameters.AddWithValue("$rank", result.Status.Rank());
                 cmd.Parameters.AddWithValue("$cutoff", Day(at.AddDays(-retentionDays)));
@@ -295,6 +315,18 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
         }
     }
 
+    // Back to the CLR types a probe puts in its data, so code reading a loaded result sees what a fresh one holds.
+    private static object Plain(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => e.GetString()!,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number when e.TryGetInt32(out var i) => i,
+        JsonValueKind.Number when e.TryGetInt64(out var l) => l,
+        JsonValueKind.Number => e.GetDouble(),
+        _ => e.Clone(),
+    };
+
     private static string Day(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private SqliteConnection? Open()
@@ -318,7 +350,7 @@ public sealed class ProbeStore(string path, ILogger<ProbeStore> log) : IDisposab
                 throw new InvalidOperationException($"healfin.db schema {version} is newer than this build ({SchemaVersion})");
             }
 
-            foreach (var (target, script) in new[] { (1, SchemaV1), (2, SchemaV2), (3, SchemaV3), (4, SchemaV4) })
+            foreach (var (target, script) in new[] { (1, SchemaV1), (2, SchemaV2), (3, SchemaV3), (4, SchemaV4), (5, SchemaV5) })
             {
                 if (version < target)
                 {
