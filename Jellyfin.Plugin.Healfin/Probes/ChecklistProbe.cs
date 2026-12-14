@@ -149,7 +149,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
 
         if (!string.IsNullOrEmpty(device) && !File.Exists(device))
         {
-            missing.Add($"device {device}");
+            missing.Add("render device"); // never the path: the summary may be read with the monitoring token
         }
 
         var accel = encoding.HardwareAccelerationType.ToString();

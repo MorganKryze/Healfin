@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Jellyfin.Plugin.Healfin.Tests;
 
+[Collection("Plugin.Instance")]
 public class PolicyValidationTests
 {
     private static IReadOnlyList<string> Faults(Action<PluginConfiguration> change)

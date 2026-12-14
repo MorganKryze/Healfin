@@ -25,16 +25,22 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// <summary>Refuses, before anything is saved, a policy the configuration page would refuse.</summary>
     public override void UpdateConfiguration(BasePluginConfiguration configuration)
     {
-        if (configuration is PluginConfiguration policy)
+        // One lock with SetSummaryTokenHash: a save that copied the hash before a revoke must not bring it back.
+        lock (_token)
         {
-            var faults = PolicyFaults(policy);
-            if (faults.Count > 0)
+            if (configuration is PluginConfiguration policy)
             {
-                throw new ArgumentException("Invalid policy: " + string.Join(", ", faults), nameof(configuration));
+                // The page sends back the hash it loaded: a token generated since must survive the save.
+                policy.SummaryTokenHash = Configuration.SummaryTokenHash;
+                var faults = PolicyFaults(policy);
+                if (faults.Count > 0)
+                {
+                    throw new ArgumentException("Invalid policy: " + string.Join(", ", faults), nameof(configuration));
+                }
             }
-        }
 
-        base.UpdateConfiguration(configuration);
+            base.UpdateConfiguration(configuration);
+        }
     }
 
     /// <summary>The properties breaking the rules of the configuration page's validate(), each named once.</summary>
@@ -79,6 +85,28 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         Pair(nameof(c.WatchedFailLost), c.WatchedFailLost, c.WatchedWarnLost);
         return faults;
     }
+
+    /// <summary>Sets (or clears, with null) the monitoring token's hash and saves, bypassing the page's save.</summary>
+    internal void SetSummaryTokenHash(string? hash)
+    {
+        lock (_token)
+        {
+            var before = Configuration.SummaryTokenHash;
+            Configuration.SummaryTokenHash = hash ?? string.Empty;
+            try
+            {
+                SaveConfiguration();
+            }
+            catch
+            {
+                // Not on disk, so not in memory either: a revoke that failed must not look done until the next start.
+                Configuration.SummaryTokenHash = before;
+                throw;
+            }
+        }
+    }
+
+    private readonly Lock _token = new();
 
     /// <summary>The native configuration page: no script is injected into the web client.</summary>
     public IEnumerable<PluginPageInfo> GetPages() =>

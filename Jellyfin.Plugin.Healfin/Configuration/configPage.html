@@ -65,6 +65,8 @@
   #HealfinConfigPage .hf-age{font-size:.875rem;opacity:.8;font-variant-numeric:tabular-nums}
   #HealfinConfigPage .hf-mark{align-self:center;font-size:.8125rem;font-weight:600;border:1px solid currentColor;border-radius:999px;padding:1px 10px;opacity:.85}
   #HealfinConfigPage .hf-why{margin:4px 0 0;max-width:70ch;font-size:1.0625rem;overflow-wrap:anywhere}
+  /* hidden must win over the display of .hf-btn and .hf-note */
+  #HealfinConfigPage [hidden]{display:none!important}
   #HealfinConfigPage .hf-note{margin:12px 0 0;font-size:.9375rem;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;max-width:70ch;overflow-wrap:anywhere}
   #HealfinConfigPage .hf-note .hf-i{margin-top:3px;opacity:.8}
   #HealfinConfigPage .hf-off-run{margin:0;max-width:7.5rem;font-size:.875rem;opacity:.8;text-align:right}
@@ -202,6 +204,16 @@
       <label class="inputLabel" for="hf-ExpectedSettings">Expected settings, one rule per line</label>
       <textarea id="hf-ExpectedSettings" spellcheck="false" placeholder="server.LogFileRetentionDays >= 14&#10;task RefreshLibrary scheduled"></textarea>
       <div class="fieldDescription">server.&lt;Property&gt; or encoding.&lt;Property&gt; with = != &gt;= &lt;= &gt; &lt;, or task &lt;Key&gt; scheduled.</div>
+    </fieldset>
+    <fieldset id="hf-sec-token">
+      <legend><span>Monitoring token</span></legend>
+      <p class="fieldDescription">Lets a monitor read the summary without an administrator key: GET /Healfin/Summary/Token with the header X-Healfin-Token. It reads nothing else. Not part of Save.</p>
+      <p id="hf-token-state"></p>
+      <div id="hf-token-new" class="hf-note" hidden><span>Copy it now, it is not shown again: <code id="hf-token-value"></code></span></div>
+      <div class="hf-top">
+        <button is="emby-button" type="button" id="hf-token-create" class="hf-btn">Generate token</button>
+        <button is="emby-button" type="button" id="hf-token-revoke" class="hf-btn">Revoke</button>
+      </div>
     </fieldset>
     <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
   </form>
@@ -781,11 +793,34 @@
     target.focus();
   }
 
+  // The token is the server's: its hash comes with the policy, the token itself only once, from POST.
+  function renderToken(isSet) {
+    $('hf-token-state').textContent = isSet ? 'A token is set.' : 'No token: the token route answers 401.';
+    $('hf-token-create').textContent = isSet ? 'Replace token' : 'Generate token';
+    $('hf-token-revoke').hidden = !isSet;
+  }
+
+  function tokenCall(type) {
+    var url = ApiClient.getUrl('Healfin/SummaryToken');
+    var call = type === 'POST' ? ApiClient.ajax({ type: 'POST', url: url, dataType: 'json' }) : ApiClient.ajax({ type: 'DELETE', url: url });
+    return call.then(function (token) {
+      var created = type === 'POST';
+      $('hf-token-value').textContent = created ? token : '';
+      $('hf-token-new').hidden = !created;
+      renderToken(created);
+      announce(created ? 'New token generated. Copy it now.' : 'Token revoked.');
+      $('hf-token-create').focus();
+    }, function (r) {
+      announce('Token not changed: ' + httpText(r && r.status) + '.');
+    });
+  }
+
   function renderPolicy(c) {
     page.config = c;
     $('hf-pol-unread').hidden = true;
     $('hf-form').hidden = false;
     renderErrors([]);
+    renderToken(!!c.SummaryTokenHash);
     // The starting header quotes the grace delay, which only the policy knows.
     if (page.summary) { refreshProbes(page.summary); }
     NUMBERS.forEach(function (k) { $('hf-' + k).value = c[k]; });
@@ -932,6 +967,8 @@
 
   $('hf-form').addEventListener('submit', save);
   $('hf-pol-retry').addEventListener('click', retryPolicy);
+  $('hf-token-create').addEventListener('click', function () { tokenCall('POST'); });
+  $('hf-token-revoke').addEventListener('click', function () { tokenCall('DELETE'); });
 
   $('hf-refresh').addEventListener('click', function () { loadSummary(true); });
 

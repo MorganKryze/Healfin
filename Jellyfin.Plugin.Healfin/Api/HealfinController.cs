@@ -15,18 +15,33 @@ namespace Jellyfin.Plugin.Healfin.Api;
 [Produces(MediaTypeNames.Application.Json)]
 public sealed class HealfinController(IServerApplicationHost host, ProbeRunner runner) : ControllerBase
 {
-    /// <summary>Last kept results. Measures nothing and never touches the Jellyfin database.</summary>
+    /// <summary>Last kept results (see HealfinSummary.Of).</summary>
     [HttpGet("Summary")]
-    public ActionResult<HealfinSummary> GetSummary()
+    public ActionResult<HealfinSummary> GetSummary() => HealfinSummary.Of(runner, host);
+
+    /// <summary>
+    /// Creates a new monitoring token, which reads the summary only (GET /Healfin/Summary/Token). Answered once: only
+    /// its hash is kept. Replaces the previous token.
+    /// </summary>
+    [HttpPost("SummaryToken")]
+    public ActionResult<string> CreateSummaryToken()
     {
-        var (status, probes) = runner.Snapshot();
-        return new HealfinSummary(
-            status.Wire(),
-            HealfinSummary.ReasonOf(status, probes),
-            new HealfinPluginInfo("Healfin", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0.0.0.0"),
-            new HealfinServerInfo(host.ApplicationVersionString, runner.StableSince),
-            runner.Now,
-            probes);
+        if (Plugin.Instance is not { } plugin)
+        {
+            return Problem("plugin not loaded");
+        }
+
+        var token = SummaryToken.New();
+        plugin.SetSummaryTokenHash(SummaryToken.Hash(token));
+        return token;
+    }
+
+    /// <summary>Revokes the monitoring token: the token route answers 401 from now on.</summary>
+    [HttpDelete("SummaryToken")]
+    public IActionResult RevokeSummaryToken()
+    {
+        Plugin.Instance?.SetSummaryTokenHash(null);
+        return NoContent();
     }
 
     /// <summary>Last result of one probe with its full detail (paths included). Never leaves the server's admins.</summary>
