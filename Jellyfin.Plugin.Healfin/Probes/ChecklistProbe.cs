@@ -225,17 +225,20 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
             return new Control("expectedSettings", Verdict.Off, "no expected setting configured", []);
         }
 
-        var failures = new List<string>();
-        foreach (var rule in rules)
+        // The reason reaches the summary, which the monitoring token reads: names only, never a value (a rule may
+        // target a secret setting). The detail, for administrators, keeps the values.
+        List<string> reasons = [], details = [];
+        for (var i = 0; i < rules.Length; i++)
         {
+            var rule = rules[i];
             var parts = rule.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            string? failure;
+            (string Reason, string Detail)? failure;
             if (parts is ["task", var key, "scheduled"])
             {
                 failure = taskTriggers(key) switch
                 {
-                    null => $"{rule}: no such task",
-                    0 => $"{rule}: no trigger",
+                    null => ($"task {key}: no such task", $"{rule}: no such task"),
+                    0 => ($"task {key}: no trigger", $"{rule}: no trigger"),
                     _ => null,
                 };
             }
@@ -243,24 +246,25 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
             {
                 var expected = string.Join(' ', rest);
                 var actual = setting(scope, name);
-                failure = actual is null ? $"{rule}: unknown setting"
-                    : Compare(actual, op, expected) is { } ok ? (ok ? null : $"{path} is {Format(actual)}, expected {op} {expected}")
-                    : $"{rule}: cannot compare";
+                failure = actual is null ? ($"{path}: unknown setting", $"{rule}: unknown setting")
+                    : Compare(actual, op, expected) is { } ok ? (ok ? null : ($"{path} is not as expected", $"{path} is {Format(actual)}, expected {op} {expected}"))
+                    : ($"{path}: cannot compare", $"{rule}: cannot compare");
             }
             else
             {
-                failure = $"{rule}: unreadable rule";
+                failure = ($"rule {i + 1}: unreadable", $"{rule}: unreadable rule");
             }
 
-            if (failure is not null)
+            if (failure is { } f)
             {
-                failures.Add(failure);
+                reasons.Add(f.Reason);
+                details.Add(f.Detail);
             }
         }
 
-        return failures.Count == 0
+        return reasons.Count == 0
             ? new Control("expectedSettings", Verdict.Ok, $"{rules.Length} rule(s) met", [])
-            : new Control("expectedSettings", Verdict.Warn, string.Join("; ", failures), failures);
+            : new Control("expectedSettings", Verdict.Warn, string.Join("; ", reasons), details);
     }
 
     private static string Format(object value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;

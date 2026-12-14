@@ -865,7 +865,8 @@
       var min = input.getAttribute('min');
       var max = input.getAttribute('max');
       var text = null;
-      if (raw === '') { text = labelOf(input.id) + ' is required.'; } else if (!isFinite(n)) { text = labelOf(input.id) + ' must be a number.'; } else if (!input.hasAttribute('step') && Math.floor(n) !== n) { text = labelOf(input.id) + ' must be a whole number.'; } else if (min !== null && n < Number(min)) { text = labelOf(input.id) + ' must be at least ' + min + '.'; } else if (max !== null && n > Number(max)) { text = labelOf(input.id) + ' must be at most ' + max + '.'; }
+      // Typed but not a number ("1,5", "abc"): the browser empties value, so ask for a number, not for a value.
+      if (input.validity && input.validity.badInput) { text = labelOf(input.id) + ' must be a number.'; } else if (raw === '') { text = labelOf(input.id) + ' is required.'; } else if (!isFinite(n)) { text = labelOf(input.id) + ' must be a number.'; } else if (!input.hasAttribute('step') && Math.floor(n) !== n) { text = labelOf(input.id) + ' must be a whole number.'; } else if (min !== null && n < Number(min)) { text = labelOf(input.id) + ' must be at least ' + min + '.'; } else if (max !== null && n > Number(max)) { text = labelOf(input.id) + ' must be at most ' + max + '.'; }
       if (text) { errors.push({ id: input.id, text: text }); bad[k] = true; }
     });
     [['ReconcileWarnCount', 'ReconcileFailCount'], ['ImagesWarnLost', 'ImagesFailLost'], ['WatchedWarnLost', 'WatchedFailLost']].forEach(function (pair) {
@@ -874,6 +875,8 @@
         errors.push({ id: 'hf-' + pair[1], text: labelOf('hf-' + pair[1]) + ' must be at least ' + labelOf('hf-' + pair[0]) + '.' });
       }
     });
+    // In page order, pair faults included: the summary reads top to bottom like the form.
+    errors.sort(function (a, b) { return $(a.id).compareDocumentPosition($(b.id)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1; });
     return errors;
   }
 
