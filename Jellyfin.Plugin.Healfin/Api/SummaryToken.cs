@@ -4,6 +4,7 @@ using System.Text;
 using Jellyfin.Plugin.Healfin.Probes;
 using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.Healfin.Api;
@@ -45,6 +46,8 @@ public static class SummaryToken
 public sealed class SummaryTokenController(IServerApplicationHost host, ProbeRunner runner) : ControllerBase
 {
     /// <summary>The summary, for the monitoring token. 401 without a token, with a wrong one, or when none is configured.</summary>
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [HttpGet("Summary/Token")]
     public ActionResult<HealfinSummary> GetSummary([FromHeader(Name = SummaryToken.Header)] string? token) =>
         SummaryToken.Matches(token, Plugin.Instance?.Configuration.SummaryTokenHash) ? HealfinSummary.Of(runner, host) : Unauthorized();

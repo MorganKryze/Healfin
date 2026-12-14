@@ -4,6 +4,7 @@ using Jellyfin.Plugin.Healfin.Probes;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.Healfin.Api;
@@ -16,6 +17,7 @@ namespace Jellyfin.Plugin.Healfin.Api;
 public sealed class HealfinController(IServerApplicationHost host, ProbeRunner runner) : ControllerBase
 {
     /// <summary>Last kept results (see HealfinSummary.Of).</summary>
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [HttpGet("Summary")]
     public ActionResult<HealfinSummary> GetSummary() => HealfinSummary.Of(runner, host);
 
@@ -23,6 +25,7 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     /// Creates a new monitoring token, which reads the summary only (GET /Healfin/Summary/Token). Answered once: only
     /// its hash is kept. Replaces the previous token.
     /// </summary>
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [HttpPost("SummaryToken")]
     public ActionResult<string> CreateSummaryToken()
     {
@@ -37,6 +40,7 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     }
 
     /// <summary>Revokes the monitoring token: the token route answers 401 from now on.</summary>
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [HttpDelete("SummaryToken")]
     public IActionResult RevokeSummaryToken()
     {
@@ -45,6 +49,8 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     }
 
     /// <summary>Last result of one probe with its full detail (paths included). Never leaves the server's admins.</summary>
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpGet("Probes/{id}")]
     public IActionResult GetProbe(string id) =>
         runner.View(id) is { } view ? new JsonResult(new { probe = view, detail = runner.Detail(id) }, CamelCase) : NotFound();
@@ -52,6 +58,7 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     private static readonly JsonSerializerOptions CamelCase = new(JsonSerializerDefaults.Web);
 
     /// <summary>The after-upgrade checklist, control by control.</summary>
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [HttpGet("Checklist")]
     public IActionResult GetChecklist() => GetProbe("checklist");
 
@@ -61,6 +68,9 @@ public sealed class HealfinController(IServerApplicationHost host, ProbeRunner r
     internal const string NotIdleBody = "server not idle: heavy probes wait";
 
     /// <summary>Measure now. 409 while the server is starting, while the probe (or another heavy one) runs, or once it is disabled.</summary>
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [HttpPost("Probes/{id}/Run")]
     public async Task<ActionResult<HealfinProbeView>> RunProbe(string id, CancellationToken cancellationToken)
     {
