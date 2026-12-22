@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MorganKryze/Healfin/main/assets/icon.png",
     "versions": [
       {
+        "version": "0.4.0.0",
+        "checksum": "2644DE6D8FB475BAAC71AD7E081AF1A1",
+        "changelog": "Two new probes for losses nobody sees.\r\n\r\n### Added\r\n- **`versions`**: version groups, once a night, from the database only. A film merged into another film's version group (it leaves the library grid), a film shown twice (presentation keys differ), a version pointing to a missing item: each warns, with the film named in the probe's detail. A scan in progress is absorbed by the three-reading plateau.\r\n- **`database`**: every 5 minutes, whether the server can still write `jellyfin.db`, its `-wal` and `-shm`, and their folder, asked of the kernel from the server's own process. An annex recreated by another user (a `sqlite3` run on the host, a copy) stops every write without a word; the probe fails and names the file. Nothing is opened, read or written. Linux only.\r\n\r\n### Notes\r\n- A deliberate merge of two differently titled films (e.g. a \"Final Cut\" kept as a version) keeps `versions` on `warn`; its detail names it.\r",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MorganKryze/Healfin/releases/download/v0.4.0/Jellyfin.Plugin.Healfin_12.4.zip",
+        "timestamp": "2026-12-22T19:50:53"
+      },
+      {
         "version": "0.3.0.0",
         "checksum": "E01B2B2C20403B6786D89475FA325BC1",
         "changelog": "A monitoring token, so a monitor no longer needs an administrator key.\r\n\r\n### Added\r\n- **Monitoring token.** `GET /Healfin/Summary/Token` answers the summary, and nothing else, to the holder of a token sent in the `X-Healfin-Token` header. Generate, replace or revoke it under **Monitoring token** on the Healfin page (or `POST` / `DELETE /Healfin/SummaryToken`). The token is 256 random bits, shown once; only its SHA-256 is kept, and it is compared in constant time. With no token set, the route answers `401`. Never put it in a URL.\r\n- The API documentation lists each route's status codes.\r\n\r\n### Changed\r\n- The summary never carries a setting value: an expected-settings failure names the setting only (the value stays in the checklist detail, for administrators), and the GPU check no longer quotes the render device path.\r\n\r\n### Fixed\r\n- A number field holding something that is not a number asks for a number instead of saying it is empty.\r\n- The policy error summary lists faults in page order.\r\n- Hidden page elements stay hidden.\r\n\r\n### Upgrade notes\r\n- Gatus example (see the README):\r\n  ```yaml\r\n  url: \"http://jellyfin.example:8096/Healfin/Summary/Token\"\r\n  headers:\r\n    X-Healfin-Token: \"${HEALFIN_TOKEN}\"\r\n  ```\r\n  Once the monitor uses the token, the API key it used before can be revoked.\r",
