@@ -158,6 +158,7 @@ window has passed, or as soon as the images come back.
 | `404` from the summary | Healfin is not loaded: check **Dashboard → Plugins** and Jellyfin's log |
 | `busy` always `NO-GO · unknown media` | The server does not run on Linux: playback that nobody reports cannot be seen there, so `GO` is never given |
 | `night missed, server busy` | A task or a playback kept the server busy through the night window; `reconcile` runs as soon as the server is idle, and **Run** measures now if it is |
+| `busy` stays `NO-GO` for hours on a long task | If the task resumes after a restart (e.g. media segment detection), list it under **Interruptible tasks**: it and its ffmpeg keep the server busy, but `GO` is given |
 | A known plugin problem keeps the checklist on `warn` | List the plugin under **Excused plugins**: the other plugins are still checked |
 
 ## More Jellyfin projects

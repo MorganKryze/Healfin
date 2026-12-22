@@ -13,7 +13,8 @@ public class ChecklistTests
     [InlineData(PluginStatus.Active, "", true, Verdict.Ok)]             // bundled plugins carry no targetAbi
     [InlineData(PluginStatus.Disabled, "12.4.0.0", false, Verdict.Ok)]
     [InlineData(PluginStatus.Restart, "12.4.0.0", true, Verdict.Warn)]
-    [InlineData(PluginStatus.Active, "10.11.10.0", true, Verdict.Warn)] // loads, but built for another major
+    [InlineData(PluginStatus.Active, "10.11.10.0", true, Verdict.Ok)]   // built for an older major, loads and runs (F18)
+    [InlineData(PluginStatus.Active, "10.10.0.0", true, Verdict.Ok)]    // prod: Moonbase 3.2.0
     [InlineData(PluginStatus.Active, "99.0.0.0", false, Verdict.Fail)]  // listed Active, never loaded
     [InlineData(PluginStatus.NotSupported, "12.4.0.0", false, Verdict.Fail)]
     [InlineData(PluginStatus.Malfunctioned, "12.4.0.0", false, Verdict.Fail)]

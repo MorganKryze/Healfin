@@ -26,6 +26,7 @@ public class PolicyXmlTests
             ReconcileIgnore = ["*/sample/*", "*/extras/*"],
             RelayAddresses = ["192.0.2.10"],
             ExcusedPlugins = ["Some Plugin"],
+            InterruptibleTasks = ["SomeTaskKey"],
             ExpectedSettings = ["server.LogFileRetentionDays >= 14", "task RefreshLibrary scheduled"],
             ChecklistOff = ["gpu"],
         };
@@ -35,6 +36,7 @@ public class PolicyXmlTests
         Assert.Equal(saved.ReconcileIgnore, reloaded.ReconcileIgnore);
         Assert.Equal(saved.RelayAddresses, reloaded.RelayAddresses);
         Assert.Equal(saved.ExcusedPlugins, reloaded.ExcusedPlugins);
+        Assert.Equal(saved.InterruptibleTasks, reloaded.InterruptibleTasks);
         Assert.Equal(saved.ExpectedSettings, reloaded.ExpectedSettings);
         Assert.Equal(saved.ChecklistOff, reloaded.ChecklistOff);
     }

@@ -32,18 +32,29 @@ public sealed class BusyProbe(IServiceProvider services) : IProbe
         new Dictionary<string, object> { ["busy"] = "unknown", ["restartReady"] = "NO-GO" };
 
     /// <summary>What one source said. <c>Busy</c> blocks a restart and means "not idle"; <c>NoGo</c> only blocks a restart.</summary>
-    public sealed record Reading(string Source, bool Answered, IReadOnlyList<string> Busy, IReadOnlyList<string> NoGo, IReadOnlyDictionary<string, object> Data);
+    public sealed record Reading(string Source, bool Answered, IReadOnlyList<string> Busy, IReadOnlyList<string> NoGo, IReadOnlyDictionary<string, object> Data)
+    {
+        /// <summary>Work that keeps the server from being idle yet may be cut by a restart (an interruptible task and its ffmpeg).</summary>
+        public IReadOnlyList<string> Load { get; init; } = [];
+    }
 
     public Task<ProbeResult> RunAsync(CancellationToken cancellationToken)
     {
-        var walLimit = (Plugin.Instance?.Configuration ?? new PluginConfiguration()).WalNoGoMegabytes;
+        var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+        var tasks = Read("tasks", () => Tasks(config.InterruptibleTasks));
+        var sessions = Read("sessions", Sessions);
+        // ffmpeg with no transcoding session while an interruptible task runs is that task's (prod 2026-12-21/22:
+        // media segment detection held two ffmpeg and a NO-GO for 4 h, two nights running).
+        // ponytail: an unreported transcode at the same moment would hide behind the task; its output file in the
+        // transcode directory still counts as an open media file.
+        var explained = tasks.Load.Count > 0 && sessions.Data.GetValueOrDefault("transcoding") is 0;
         return Task.FromResult(Decide(
         [
-            Read("tasks", Tasks),
-            Read("sessions", Sessions),
-            Read("media", Media),
+            tasks,
+            sessions,
+            Read("media", () => Media(explained)),
             Read("refresh queue", RefreshQueue),
-            Read("database", () => Database(walLimit)),
+            Read("database", () => Database(config.WalNoGoMegabytes)),
         ]));
     }
 
@@ -51,19 +62,23 @@ public sealed class BusyProbe(IServiceProvider services) : IProbe
     {
         var unanswered = readings.Where(r => !r.Answered).Select(r => $"unknown {r.Source}").ToList();
         var busy = readings.SelectMany(r => r.Busy).ToList();
+        var load = readings.SelectMany(r => r.Load).ToList();
         var noGo = unanswered.Concat(busy).Concat(readings.SelectMany(r => r.NoGo)).ToList();
-        var state = busy.Count > 0 ? "busy" : unanswered.Count > 0 ? "unknown" : "idle";
+        var state = busy.Count + load.Count > 0 ? "busy" : unanswered.Count > 0 ? "unknown" : "idle";
         var go = noGo.Count == 0 ? "GO" : "NO-GO";
 
         var data = readings.SelectMany(r => r.Data).ToDictionary(kv => kv.Key, kv => kv.Value);
         data["busy"] = state;
         data["restartReady"] = go;
         data["reasons"] = noGo;
+        data["interruptible"] = load;
 
         var status = unanswered.Count > 0 ? Verdict.Unknown
             : readings.Any(r => r.NoGo.Count > 0) ? Verdict.Warn
             : Verdict.Ok;
-        var reason = noGo.Count == 0 ? $"{state}, GO" : $"{state}, NO-GO: {string.Join("; ", noGo)}";
+        var reason = noGo.Count > 0 ? $"{state}, NO-GO: {string.Join("; ", noGo)}"
+            : load.Count > 0 ? $"{state}, GO (interruptible: {string.Join("; ", load)})"
+            : $"{state}, GO";
         return new ProbeResult(status, reason, data);
     }
 
@@ -91,13 +106,23 @@ public sealed class BusyProbe(IServiceProvider services) : IProbe
         }
     }
 
-    private Reading Tasks()
+    private Reading Tasks(string[] interruptible)
     {
-        var running = services.Require<ITaskManager>().ScheduledTasks.Where(t => t.State != TaskState.Idle).ToList();
-        var busy = running
-            .Select(t => t.State == TaskState.Running && t.CurrentProgress is { } p ? $"task {t.Name} {p:0}%" : $"task {t.Name} {t.State.ToString().ToLowerInvariant()}")
+        var running = services.Require<ITaskManager>().ScheduledTasks.Where(t => t.State != TaskState.Idle)
+            .Select(t => (t.Name, t.ScheduledTask.Key, Text: t.State == TaskState.Running && t.CurrentProgress is { } p ? $"task {t.Name} {p:0}%" : $"task {t.Name} {t.State.ToString().ToLowerInvariant()}"))
             .ToList();
-        return new Reading("tasks", true, busy, [], new Dictionary<string, object> { ["tasksRunning"] = running.Count });
+        return JudgeTasks(running, interruptible);
+    }
+
+    /// <summary>A task named (or keyed) in InterruptibleTasks resumes after a restart: it loads the server but never blocks GO.</summary>
+    public static Reading JudgeTasks(IReadOnlyList<(string Name, string Key, string Text)> running, string[] interruptible)
+    {
+        bool Cuttable((string Name, string Key, string Text) t) =>
+            interruptible.Any(i => string.Equals(i.Trim(), t.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(i.Trim(), t.Key, StringComparison.OrdinalIgnoreCase));
+        return new Reading("tasks", true, running.Where(t => !Cuttable(t)).Select(t => t.Text).ToList(), [], new Dictionary<string, object> { ["tasksRunning"] = running.Count })
+        {
+            Load = running.Where(Cuttable).Select(t => t.Text).ToList(),
+        };
     }
 
     private Reading Sessions()
@@ -114,7 +139,7 @@ public sealed class BusyProbe(IServiceProvider services) : IProbe
     /// output is still being sent after ffmpeg exits), or as a running ffmpeg. Linux only (/proc); elsewhere the source
     /// is unknown and GO is impossible.
     /// </summary>
-    private Reading Media()
+    private Reading Media(bool ffmpegExplained)
     {
         var config = services.Require<IConfigurationManager>();
         // Not GetTranscodePath(): it creates the directory when missing.
@@ -158,12 +183,13 @@ public sealed class BusyProbe(IServiceProvider services) : IProbe
             busy.Add($"{open} media file(s) open");
         }
 
+        var load = new List<string>();
         if (ffmpeg > 0)
         {
-            busy.Add($"{ffmpeg} ffmpeg process(es)");
+            (ffmpegExplained ? load : busy).Add($"{ffmpeg} ffmpeg process(es)");
         }
 
-        return new Reading("media", true, busy, [], new Dictionary<string, object> { ["openMediaFiles"] = open, ["ffmpegProcesses"] = ffmpeg });
+        return new Reading("media", true, busy, [], new Dictionary<string, object> { ["openMediaFiles"] = open, ["ffmpegProcesses"] = ffmpeg }) { Load = load };
     }
 
     private Reading RefreshQueue()

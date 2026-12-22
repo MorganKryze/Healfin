@@ -43,4 +43,24 @@ public class BusyTests
         Assert.Equal(42L, r.Data!["walBytes"]);
         Assert.Empty((IEnumerable<string>)r.Data["reasons"]);
     }
+
+    [Fact]
+    public void AnInterruptibleTask_AndItsFfmpeg_LoadTheServer_ButLeaveItGo()
+    {
+        // Prod 2026-12-21/22: media segment detection (21 to 68 % in two days, two ffmpeg) held a NO-GO for 4 h, twice.
+        var tasks = BusyProbe.JudgeTasks([("Detect and Analyze Media Segments", "MediaSegmentTask", "task Detect and Analyze Media Segments 45%")], ["detect and analyze media segments"]);
+        var media = new Reading("media", true, [], [], new Dictionary<string, object>()) { Load = ["2 ffmpeg process(es)"] };
+        Assert.Equal(
+            (Verdict.Ok, "busy, GO (interruptible: task Detect and Analyze Media Segments 45%; 2 ffmpeg process(es))", "busy", "GO"),
+            Decide(tasks, Quiet("sessions"), media));
+    }
+
+    [Fact]
+    public void AnotherTask_StillBlocks_AndAKeyMatchesToo()
+    {
+        var tasks = BusyProbe.JudgeTasks([("Scan Media Library", "RefreshLibrary", "task Scan Media Library 10%"), ("Segments", "MediaSegmentTask", "task Segments 5%")], ["MediaSegmentTask"]);
+        Assert.Equal(["task Scan Media Library 10%"], tasks.Busy);
+        Assert.Equal(["task Segments 5%"], tasks.Load);
+        Assert.Equal("NO-GO", BusyProbe.Decide([tasks]).Data!["restartReady"]);
+    }
 }

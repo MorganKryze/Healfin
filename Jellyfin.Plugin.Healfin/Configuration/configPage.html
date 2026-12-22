@@ -160,6 +160,9 @@
         <div class="inputContainer"><label class="inputLabel" for="hf-RetentionDays">History kept (days)</label><input is="emby-input" type="number" id="hf-RetentionDays" min="1" max="3650" required></div>
         <div class="inputContainer"><label class="inputLabel" for="hf-WalNoGoMegabytes">WAL size that blocks a restart (MiB)</label><input is="emby-input" type="number" id="hf-WalNoGoMegabytes" min="1" required></div>
       </div>
+      <label class="inputLabel" for="hf-InterruptibleTasks">Interruptible tasks, one name or key per line</label>
+      <textarea id="hf-InterruptibleTasks" spellcheck="false"></textarea>
+      <div class="fieldDescription">Tasks that resume after a restart (e.g. media segment detection): they and their ffmpeg keep the server busy but never block a restart.</div>
     </fieldset>
     <fieldset id="hf-sec-reconcile">
       <legend><span>Files on disk and database</span><span id="hf-st-reconcile" class="hf-sec-st"></span></legend>
@@ -226,7 +229,7 @@
   var NUMBERS = ['GraceSeconds', 'WindowStartHour', 'WindowEndHour', 'LossWindowDays', 'RetentionDays', 'WalNoGoMegabytes',
     'ReconcileWarnCount', 'ReconcileFailCount', 'ReconcileFailPercent', 'ReconcileRootTimeoutMinutes',
     'ImagesWarnLost', 'ImagesFailLost', 'ImagesFailPoints', 'WatchedWarnLost', 'WatchedFailLost', 'WatchedFailPercent', 'WatchedRetentionDays'];
-  var LISTS = ['ReconcileIgnore', 'RelayAddresses', 'ExpectedSettings', 'ExcusedPlugins'];
+  var LISTS = ['ReconcileIgnore', 'RelayAddresses', 'ExpectedSettings', 'ExcusedPlugins', 'InterruptibleTasks'];
   var VERDICTS = ['ok', 'warn', 'fail', 'unknown', 'off'];
   var WORDS = { ok: 'Ok', warn: 'Warn', fail: 'Fail', unknown: 'Unknown', off: 'Off' };
   var SVG = 'http://www.w3.org/2000/svg';
