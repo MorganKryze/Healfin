@@ -45,6 +45,7 @@ public sealed class VersionsTests
         var dangling = AtPlateau(Probe(), Groups(primary: Gone));
         Assert.Equal((Verdict.Warn, "1 pointing to a missing item"), (dangling.Status, dangling.Reason));
         Assert.Equal(1, dangling.Data!["dangling"]);
+        Assert.Equal(VersionsProbe.Plateau, dangling.Data["readings"]); // the readings of this result, not the previous one
     }
 
     [Fact]

@@ -20,7 +20,15 @@ public sealed class VersionsProbe(IServiceProvider services, ProbeStore? store =
     private const int DetailCap = 500;
 
     // rowid is not mapped by EF: a plain SELECT, never a write, never a PRAGMA (the pooled connection goes back to Jellyfin).
-    private const string SearchOrderSql = "SELECT s.Id AS Value FROM BaseItems s JOIN BaseItems p ON p.Id = s.PrimaryVersionId WHERE p.rowid > s.rowid";
+    // The 12.x migration stores PrimaryVersionId like Id (upper case, dashes); a script may still write 32 lower-case
+    // hex digits: only the secondary side is normalised, so the join keeps the index on p.Id.
+    private const string SearchOrderSql = """
+        SELECT s.Id AS Value FROM BaseItems s JOIN BaseItems p ON p.Id = CASE WHEN length(s.PrimaryVersionId) = 32
+          THEN upper(substr(s.PrimaryVersionId, 1, 8) || '-' || substr(s.PrimaryVersionId, 9, 4) || '-' || substr(s.PrimaryVersionId, 13, 4)
+            || '-' || substr(s.PrimaryVersionId, 17, 4) || '-' || substr(s.PrimaryVersionId, 21, 12))
+          ELSE upper(s.PrimaryVersionId) END
+        WHERE s.PrimaryVersionId IS NOT NULL AND p.rowid > s.rowid
+        """;
 
     private readonly Plateau _plateau = new(store, "versions");
 
@@ -80,6 +88,7 @@ public sealed class VersionsProbe(IServiceProvider services, ProbeStore? store =
             return new ProbeResult(Verdict.Unknown, $"settling {_plateau.Readings}/{Plateau}: {reason}", data) { Detail = detail };
         }
 
+        data["readings"] = _plateau.Readings;
         return new ProbeResult(broken == 0 ? Verdict.Ok : Verdict.Warn, reason, data) { Detail = detail };
     }
 

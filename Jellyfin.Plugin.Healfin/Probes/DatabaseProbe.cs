@@ -71,6 +71,13 @@ public sealed class DatabaseProbe(IServiceProvider services) : IProbe
     private string DatabasePath()
     {
         using var context = services.Require<IDbContextFactory<JellyfinDbContext>>().CreateDbContext();
-        return new SqliteConnectionStringBuilder(context.Database.GetConnectionString()).DataSource;
+        var source = new SqliteConnectionStringBuilder(context.Database.GetConnectionString()).DataSource;
+        // Not a plain file path: nothing to ask the kernel, and a folder of "" would read as a false fail.
+        if (string.IsNullOrWhiteSpace(source) || source == ":memory:" || source.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || source.Contains("|DataDirectory|", StringComparison.Ordinal))
+        {
+            throw new ProbeDisabledException("database is not a plain file path");
+        }
+
+        return Path.GetFullPath(source); // relative: resolved from the working directory, as Microsoft.Data.Sqlite does
     }
 }
