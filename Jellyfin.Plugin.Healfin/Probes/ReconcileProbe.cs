@@ -2,6 +2,7 @@ using System.IO.Enumeration;
 using Emby.Naming.Common;
 using Jellyfin.Database.Implementations;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using Microsoft.EntityFrameworkCore;
 using Jellyfin.Plugin.Healfin.Store;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,6 +49,7 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
         var extensions = (services.GetService<NamingOptions>() ?? new NamingOptions()).VideoFileExtensions
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var roots = services.Require<ILibraryManager>().GetVirtualFolders()
+            .Where(f => HoldsVideo(f.CollectionType))
             .SelectMany(f => f.Locations)
             .Select(r => r.TrimEnd('/'))
             .Distinct()
@@ -114,6 +116,13 @@ public sealed class ReconcileProbe(IServiceProvider services, ProbeStore? store 
             : Verdict.Ok;
         return new ProbeResult(status, reason, data) { Detail = detail };
     }
+
+    /// <summary>
+    /// Music, books and collections hold no video: walked, a music root read as one file and 810 "empty" artist
+    /// folders, in 122 s (prod 2026-12-22).
+    /// </summary>
+    public static bool HoldsVideo(CollectionTypeOptions? type) =>
+        type is not (CollectionTypeOptions.music or CollectionTypeOptions.books or CollectionTypeOptions.boxsets);
 
     private static long Elapsed(long started) => (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 

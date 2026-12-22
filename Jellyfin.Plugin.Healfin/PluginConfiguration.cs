@@ -56,6 +56,9 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>checklist: plugins whose known problem is accepted (by name, e.g. one waiting for an upstream build); the others are still judged.</summary>
     public string[] ExcusedPlugins { get; set; } = [];
 
+    /// <summary>busy: scheduled tasks (name or key) that resume after a restart, e.g. a media segment detection; they and their ffmpeg never block GO.</summary>
+    public string[] InterruptibleTasks { get; set; } = [];
+
     /// <summary>
     /// SHA-256 (hex) of the monitoring token that reads the summary only; empty: no token. Owned by the server: set by
     /// POST /Healfin/SummaryToken, cleared by DELETE; a configuration save keeps the one in place. The token itself is never stored.

@@ -66,4 +66,14 @@ public class ReconcileTests
 
         Assert.Equal(expected, r.Status);
     }
+
+    [Theory]
+    [InlineData(MediaBrowser.Model.Entities.CollectionTypeOptions.music, false)]
+    [InlineData(MediaBrowser.Model.Entities.CollectionTypeOptions.books, false)]
+    [InlineData(MediaBrowser.Model.Entities.CollectionTypeOptions.boxsets, false)]
+    [InlineData(MediaBrowser.Model.Entities.CollectionTypeOptions.movies, true)]
+    [InlineData(MediaBrowser.Model.Entities.CollectionTypeOptions.homevideos, true)]
+    [InlineData(null, true)] // mixed content: walked
+    public void OnlyLibrariesThatHoldVideo_AreWalked(MediaBrowser.Model.Entities.CollectionTypeOptions? type, bool walked) =>
+        Assert.Equal(walked, ReconcileProbe.HoldsVideo(type));
 }

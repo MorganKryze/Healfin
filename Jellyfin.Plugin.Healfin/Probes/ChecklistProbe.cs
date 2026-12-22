@@ -78,7 +78,7 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
 
     /// <summary>
     /// Measured in 12.4 (SPEC F18): the status alone lies. A plugin whose targetAbi is above the server is skipped at
-    /// load yet listed Active; one built for an older major version loads and is listed Active too.
+    /// load yet listed Active; one built for an older major version loads, is listed Active, and runs: not a fault.
     /// </summary>
     public static Control JudgePlugins(IEnumerable<(string Name, string Version, string Abi, PluginStatus Status, bool Loaded)> plugins, Version server, string[]? excused = null)
     {
@@ -98,7 +98,8 @@ public sealed class ChecklistProbe(IServiceProvider services) : IProbe
                 PluginStatus.Active when !p.Loaded => (Verdict.Fail, "listed Active but not loaded"),
                 PluginStatus.Active when abi is not null && abi > server => (Verdict.Fail, $"built for {p.Abi}, newer than the server"),
                 PluginStatus.Restart => (Verdict.Warn, "waits for a restart"),
-                PluginStatus.Active when abi is not null && abi.Major < server.Major => (Verdict.Warn, $"built for {abi.Major}.{abi.Minor}"),
+                // An older major that loaded runs (F18; prod: Moonbase built for 10.10, GetAvatar for 10.11): a break shows
+                // as Malfunctioned or not loaded, both judged above. The ABI stays in the details.
                 _ => null,
             };
             if (issue is not null && accepted.Contains(p.Name))
