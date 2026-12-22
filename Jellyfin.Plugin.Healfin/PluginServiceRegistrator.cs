@@ -25,6 +25,8 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<IProbe, ImagesProbe>();
         services.AddSingleton<IProbe, WatchedProbe>();
         services.AddSingleton<IProbe, ChecklistProbe>();
+        services.AddSingleton<IProbe, VersionsProbe>();
+        services.AddSingleton<IProbe, DatabaseProbe>();
 #if DEBUG
         services.AddSingleton<IProbe, NoopProbe>();
 #endif
