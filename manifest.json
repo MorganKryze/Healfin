@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MorganKryze/Healfin/main/assets/icon.png",
     "versions": [
       {
+        "version": "0.4.1.0",
+        "checksum": "27B47B01718FBAA34431E930342FD203",
+        "changelog": "Feedback from a week in production.\r\n\r\n### Added\r\n- **Interruptible tasks** (Healfin page, next to the WAL limit): scheduled tasks, by name or key, that resume after a restart, such as a media segment detection. While one runs, it and its ffmpeg (with no transcoding session) keep the server busy, so `reconcile` still waits, but `restartReady` stays `GO`. A long segment detection no longer blocks every restart for hours.\r\n\r\n### Fixed\r\n- `reconcile` no longer walks music, books and collections libraries: a music library read as one file and hundreds of empty folders, at a cost of minutes.\r\n- The checklist no longer warns about a plugin built for an older major version that loaded: it runs, and a real break shows as Malfunctioned or not loaded. Its ABI stays in the detail.\r",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MorganKryze/Healfin/releases/download/v0.4.1/Jellyfin.Plugin.Healfin_12.4.zip",
+        "timestamp": "2026-12-22T20:18:37"
+      },
+      {
         "version": "0.4.0.0",
         "checksum": "2644DE6D8FB475BAAC71AD7E081AF1A1",
         "changelog": "Two new probes for losses nobody sees.\r\n\r\n### Added\r\n- **`versions`**: version groups, once a night, from the database only. A film merged into another film's version group (it leaves the library grid), a film shown twice (presentation keys differ), a version pointing to a missing item: each warns, with the film named in the probe's detail. A scan in progress is absorbed by the three-reading plateau.\r\n- **`database`**: every 5 minutes, whether the server can still write `jellyfin.db`, its `-wal` and `-shm`, and their folder, asked of the kernel from the server's own process. An annex recreated by another user (a `sqlite3` run on the host, a copy) stops every write without a word; the probe fails and names the file. Nothing is opened, read or written. Linux only.\r\n\r\n### Notes\r\n- A deliberate merge of two differently titled films (e.g. a \"Final Cut\" kept as a version) keeps `versions` on `warn`; its detail names it.\r",
