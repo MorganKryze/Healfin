@@ -63,6 +63,7 @@ the policy: thresholds, the night window, paths to ignore and the checklist cont
 | `reconcile` | Video files on disk against items in the database: dead items, absent files, unreachable library roots |
 | `images` | Image coverage per library and item type; a loss is measured against the best day of the last 7 |
 | `watched` | Watched state per user and series; detached rows and couples that could never be re-adopted |
+| `versions` | Version groups: a film merged into another film's group (gone from the grid), a film shown twice, a version pointing to a missing item |
 | `checklist` | After an upgrade: plugin load state, GPU readiness, the version served by default, expected settings |
 
 ### Verdicts
